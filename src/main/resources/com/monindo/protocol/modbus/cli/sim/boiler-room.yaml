@@ -1,0 +1,14 @@
+# The built-in simulation of `modbus sim`: a small boiler room.
+identification: {vendor: Monindo, product: modbus-sim, revision: "1"}
+points:
+  - {name: supply-temp, address: "ir:0", type: int16, scale: 0.1, measure: degC, wave: {min: 55, max: 65, period: 120s}}
+  - {name: return-temp, address: "ir:1", type: int16, scale: 0.1, measure: degC, wave: {min: 40, max: 48, period: 150s}}
+  - {name: pressure, address: "ir:2", type: uint16, scale: 0.01, measure: bar, wave: {min: 1.4, max: 1.8, period: 90s}}
+  - {name: energy, address: "ir:10", type: uint32, scale: 0.1, measure: kWh, count: {step: 0.1, every: 1s}}
+  - {name: flow, address: "ir:20", type: float32, measure: m3/h, wave: {min: 1.5, max: 2.5, period: 60s}}
+  - {name: burner, address: "di:0", toggle: 20s}
+  - {name: fault, address: "di:1", value: false}
+  - {name: pump, address: "coil:0", value: true, writable: true}
+  - {name: setpoint, address: "hr:0", type: int16, scale: 0.1, measure: degC, value: 60, writable: true}
+  - {name: mode, address: "hr:1", type: uint16, value: 1, writable: true}
+  - {name: label, address: "hr:10", type: string, length: 8, value: Boiler 1, writable: true}

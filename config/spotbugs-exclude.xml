@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs + FindSecBugs exclusions. Every entry names its classes and bug pattern and says why it is safe.
+  Listed and reviewed in internal/security/SECURITY_TEST_RESULTS.md. Adding, widening or removing an entry is an
+  approval gate (see AGENTS.md): add nothing without a justification here.
+-->
+<FindBugsFilter>
+
+    <!-- Main.main is the only call of System.exit. A command-line tool returns its exit code to the shell; no
+         other code of the CLI calls it, and the libraries never do. -->
+    <Match>
+        <Class name="com.monindo.protocol.modbus.cli.Main" />
+        <Method name="main" />
+        <Bug pattern="DM_EXIT" />
+    </Match>
+
+    <!-- serve: Scripts.run is the only place that starts a program (exec sources and on-write). The argument list
+         comes only from the configuration file that the operator writes; no shell is used and no command string is
+         built. A value written over Modbus reaches the program only in MODBUS_* environment variables and on standard
+         input, never in its arguments. The environment is cleared, the run has a timeout and the output is limited. -->
+    <Match>
+        <Class name="com.monindo.protocol.modbus.cli.serve.Scripts" />
+        <Method name="run" />
+        <Bug pattern="COMMAND_INJECTION" />
+    </Match>
+
+</FindBugsFilter>

@@ -1,0 +1,13 @@
+# The files of the agent skills, one path on each line. Each skill also gets the LICENSE of this directory.
+# SkillsContentTest checks this list against the files.
+modbus-cli/SKILL.md
+modbus-cli/references/addresses.md
+modbus-troubleshoot/SKILL.md
+modbus-troubleshoot/references/exceptions.md
+modbus-map/SKILL.md
+modbus-map/references/point-map.md
+modbus-serve/SKILL.md
+modbus-serve/references/configuration.md
+modbus-survey/SKILL.md
+modbus-commissioning/SKILL.md
+modbus-report-anomaly/SKILL.md

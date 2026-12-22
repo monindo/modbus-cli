@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>modbus explorer</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>modbus</h1>
+  <p id="info">Loading…</p>
+</header>
+<p id="message" role="status"></p>
+<main>
+  <section>
+    <h2>Device</h2>
+    <label>Unit <input id="unit" type="number" min="0" max="255" value="1"></label>
+    <button id="identify">Identify</button>
+    <button id="doctor">Check</button>
+    <label>Units <input id="units" value="1-10" size="8"></label>
+    <button id="scan">Find units</button>
+    <pre id="device"></pre>
+  </section>
+  <section id="map" hidden>
+    <h2>Points</h2>
+    <button id="refresh">Read</button>
+    <label><input id="follow" type="checkbox"> every 2 s</label>
+    <table>
+      <thead><tr><th>Point</th><th>Unit</th><th>Address</th><th>Value</th><th></th></tr></thead>
+      <tbody id="points"></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Range</h2>
+    <label>Table <select id="table"><option>hr</option><option>ir</option><option>coil</option><option>di</option></select></label>
+    <label>From <input id="from" type="number" min="0" max="65535" value="0"></label>
+    <label>Count <input id="count" type="number" min="1" max="500" value="10"></label>
+    <button id="dump">Read</button>
+    <table>
+      <thead><tr><th>Address</th><th>Value</th><th></th></tr></thead>
+      <tbody id="range"></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Changes of this computer</h2>
+    <button id="audit">Show</button>
+    <pre id="trail"></pre>
+  </section>
+</main>
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="ask-title">Write</h2>
+    <p id="ask-text"></p>
+    <label id="ask-value-label">Value <input id="ask-value" autocomplete="off"></label>
+    <menu>
+      <button value="cancel">Cancel</button>
+      <button value="ok" id="ask-ok">Continue</button>
+    </menu>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

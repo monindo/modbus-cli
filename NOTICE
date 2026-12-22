@@ -1,0 +1,16 @@
+modbus-cli (com.monindo.protocol:modbus-cli)
+Copyright (C) 2026 Arnaud Rolly
+Licensed under the GNU Affero General Public License, version 3 only (see LICENSE).
+
+The agent skills (src/main/resources/com/monindo/protocol/modbus/cli/skills) are under MIT No Attribution (MIT-0).
+
+The self-contained jar (classifier "all") holds these third-party libraries. Their licence is Apache License 2.0
+(licenses/Apache-2.0.txt):
+  picocli (info.picocli:picocli), Copyright 2017 Remko Popma
+  SnakeYAML Engine (org.snakeyaml:snakeyaml-engine), Copyright (c) 2018 SnakeYAML
+It also holds jSerialComm (com.fazecast:jSerialComm), Copyright (C) 2012-2024 Fazecast, Inc., used here under its
+Apache License 2.0 option, with its native libraries.
+
+MODBUS is a registered trademark of Schneider Electric USA, Inc., used under licence by the Modbus Organization, Inc.
+This project is not affiliated with or endorsed by them. No text of a Modbus standard is reproduced in this
+repository.

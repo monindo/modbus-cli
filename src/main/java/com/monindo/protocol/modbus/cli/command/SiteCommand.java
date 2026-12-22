@@ -1,0 +1,409 @@
+package com.monindo.protocol.modbus.cli.command;
+
+import com.monindo.protocol.modbus.cli.CliException;
+import com.monindo.protocol.modbus.cli.Context;
+import com.monindo.protocol.modbus.cli.ExitCode;
+import com.monindo.protocol.modbus.cli.RootCommand;
+import com.monindo.protocol.modbus.cli.config.Dirs;
+import com.monindo.protocol.modbus.cli.config.Durations;
+import com.monindo.protocol.modbus.cli.config.Profiles;
+import com.monindo.protocol.modbus.cli.config.SecureFiles;
+import com.monindo.protocol.modbus.cli.config.SiteProfile;
+import com.monindo.protocol.modbus.cli.config.Target;
+import com.monindo.protocol.modbus.cli.config.Targets;
+import com.monindo.protocol.modbus.cli.json.Json;
+import com.monindo.protocol.modbus.cli.output.OutputFormat;
+import com.monindo.protocol.modbus.cli.output.Table;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/** {@code modbus site}: the site profiles. */
+@Command(name = "site", description = "Manage the site profiles: the target, the safety settings and "
+        + "the point map of a site, in a YAML file of the configuration directory.")
+public final class SiteCommand extends BaseCommand {
+
+    /** The schema of the JSON output of {@code add}, {@code use} and {@code remove}. */
+    public static final String SCHEMA = "modbus-cli/site/1";
+    /** The schema of the JSON output of {@code site list}. */
+    public static final String LIST_SCHEMA = "modbus-cli/site-list/1";
+    /** The schema of the JSON output of {@code site show}. */
+    public static final String SHOW_SCHEMA = "modbus-cli/site-show/1";
+
+    private static final List<OutputFormat> OUTPUTS = List.of(OutputFormat.TABLE, OutputFormat.JSON);
+
+    /**
+     * Makes the command.
+     *
+     * @param context the run
+     */
+    public SiteCommand(Context context) {
+        super(context);
+    }
+
+    @Override
+    public List<OutputFormat> outputs() {
+        return List.of();
+    }
+
+    @Override
+    public String schema() {
+        return null;
+    }
+
+    @Override
+    public Integer call() {
+        throw new CliException(ExitCode.USAGE, "modbus site needs a command: add, list, show, use or remove");
+    }
+
+    private static Profiles profiles(Context context) {
+        return new Profiles(Dirs.of(context.host()));
+    }
+
+    /** Refuses a change of a read-only profile: only an edit of its file removes the lock. */
+    private static void refuseReadOnly(Profiles profiles, String name, String what) {
+        SiteProfile p;
+        try {
+            p = profiles.load(name);
+        } catch (CliException e) {
+            return;
+        }
+        if (p.readOnly()) {
+            throw new CliException(ExitCode.REFUSED, "the site profile '" + name + "' is read-only: " + what + " is "
+                    + "refused; only an edit of " + profiles.file(name) + " changes it");
+        }
+    }
+
+    private static void done(Context context, OutputFormat format, String action, String name, Path file,
+            String message) {
+        if (format == OutputFormat.JSON) {
+            Map<String, Object> doc = new LinkedHashMap<>();
+            doc.put("schema", SCHEMA);
+            doc.put("action", action);
+            doc.put("site", name);
+            doc.put("file", file.toString());
+            context.println(Json.write(doc, true));
+        } else {
+            context.println(message);
+        }
+    }
+
+    /** {@code modbus site add}. */
+    @Command(name = "add", description = "Write a site profile from the global options given with it: the target, "
+            + "--unit, --tls-files, --timeout, --retries and --read-only. The file has mode 0600. A read-only profile "
+            + "is never written over. Add points with 'modbus map import'.")
+    public static final class Add extends BaseCommand {
+
+        @Parameters(index = "0", paramLabel = "NAME",
+                description = "The name of the site: letters, digits, '.', '-' and '_', at most 64 characters.")
+        private String name;
+
+        @Option(names = "--force", description = "Write over the profile when it exists and is not read-only.")
+        private boolean force;
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public Add(Context context) {
+            super(context);
+        }
+
+        @Override
+        public String schema() {
+            return SCHEMA;
+        }
+
+        @Override
+        public Integer call() throws IOException {
+            OutputFormat format = context.format("site add", OUTPUTS);
+            Profiles profiles = profiles(context);
+            Path file = profiles.file(name);
+            if (Files.exists(file)) {
+                refuseReadOnly(profiles, name, "writing over it");
+                if (!force) {
+                    throw new CliException(ExitCode.USAGE, "the site profile '" + name + "' exists: give --force to "
+                            + "write over it");
+                }
+            }
+            String text = text(context.options());
+            SiteProfile.parse(name, text, file.toString());
+            SecureFiles.write(file, text);
+            done(context, format, "add", name, file, "site '" + name + "' written to " + file
+                    + (profiles.defaultSite().isEmpty() ? ". Make it the default: modbus site use " + name : ""));
+            return ExitCode.SUCCESS.code();
+        }
+
+        private String text(RootCommand o) {
+            Map<String, String> keys = o.targetKeys();
+            StringBuilder y = new StringBuilder();
+            if (!keys.isEmpty()) {
+                Targets.of(keys, "--");
+                y.append("target:\n");
+                keys.forEach((k, v) -> y.append("  ").append(k).append(": ").append(quote(v)).append('\n'));
+            }
+            if (o.unit() != null) {
+                y.append("unit: ").append(o.unit()).append('\n');
+            }
+            if (o.tlsFiles() != null) {
+                SiteProfile.TlsFiles tls = context.session().tlsFiles();
+                y.append("tls:\n  certificate: ").append(absolute(tls.certificate()))
+                        .append("\n  key: ").append(absolute(tls.key())).append("\n  ca:\n");
+                tls.ca().forEach(p -> y.append("    - ").append(absolute(p)).append('\n'));
+                y.append("  verify-hostname: ").append(tls.verifyHostname()).append('\n');
+            }
+            if (o.readOnly()) {
+                y.append("read-only: true\n");
+            }
+            if (o.timeout() != null || o.retries() != null) {
+                y.append("timeouts:\n");
+                if (o.timeout() != null) {
+                    y.append("  request: ").append(Durations.format(context.session().timeout())).append('\n');
+                }
+                if (o.retries() != null) {
+                    y.append("  retries: ").append(context.session().retries()).append('\n');
+                }
+            }
+            return y.isEmpty() ? "{}\n" : y.toString();
+        }
+
+        private static String absolute(Path path) {
+            return quote(path.toAbsolutePath().toString());
+        }
+
+        /** A JSON string is a YAML string. */
+        private static String quote(String value) {
+            return Json.write(value, false);
+        }
+    }
+
+    /** {@code modbus site list}. */
+    @Command(name = "list", description = "List the site profiles, and the default site.")
+    public static final class ListSites extends BaseCommand {
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public ListSites(Context context) {
+            super(context);
+        }
+
+        @Override
+        public List<OutputFormat> outputs() {
+            return OUTPUTS;
+        }
+
+        @Override
+        public String schema() {
+            return LIST_SCHEMA;
+        }
+
+        @Override
+        public Integer call() throws IOException {
+            OutputFormat format = context.format("site list", OUTPUTS);
+            Profiles profiles = profiles(context);
+            List<String> names = profiles.names();
+            Optional<String> chosen = profiles.defaultSite();
+            if (format == OutputFormat.JSON) {
+                List<Object> sites = new ArrayList<>();
+                for (String n : names) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", n);
+                    m.put("default", chosen.filter(n::equals).isPresent());
+                    m.put("file", profiles.file(n).toString());
+                    sites.add(m);
+                }
+                Map<String, Object> doc = new LinkedHashMap<>();
+                doc.put("schema", LIST_SCHEMA);
+                doc.put("default", chosen.orElse(null));
+                doc.put("sites", sites);
+                context.println(Json.write(doc, true));
+            } else {
+                Table t = new Table("SITE", "DEFAULT", "FILE");
+                for (String n : names) {
+                    t.row(n, chosen.filter(n::equals).isPresent() ? "yes" : "", profiles.file(n));
+                }
+                context.print(t.render());
+                if (names.isEmpty()) {
+                    context.note("no site profile: 'modbus site add <name> --tcp <host>' makes one");
+                }
+            }
+            return ExitCode.SUCCESS.code();
+        }
+    }
+
+    /** {@code modbus site show}. */
+    @Command(name = "show", description = "Show the settings of a site profile: the default site when no name is "
+            + "given.")
+    public static final class Show extends BaseCommand {
+
+        @Parameters(index = "0", arity = "0..1", paramLabel = "NAME", description = "The name of the site.")
+        private String name;
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public Show(Context context) {
+            super(context);
+        }
+
+        @Override
+        public List<OutputFormat> outputs() {
+            return OUTPUTS;
+        }
+
+        @Override
+        public String schema() {
+            return SHOW_SCHEMA;
+        }
+
+        @Override
+        public Integer call() {
+            OutputFormat format = context.format("site show", OUTPUTS);
+            Profiles profiles = profiles(context);
+            String n = Optional.ofNullable(name).or(profiles::defaultSite).orElseThrow(() -> new CliException(
+                    ExitCode.USAGE, "give the name of the site: there is no default site"));
+            SiteProfile p = profiles.load(n);
+            Map<String, Object> doc = new LinkedHashMap<>();
+            doc.put("schema", SHOW_SCHEMA);
+            doc.put("name", n);
+            doc.put("file", profiles.file(n).toString());
+            doc.put("default", profiles.defaultSite().filter(n::equals).isPresent());
+            doc.put("readOnly", p.readOnly());
+            doc.put("target", p.target().map(Target::describe).orElse(null));
+            doc.put("unit", p.unit().isPresent() ? p.unit().getAsInt() : null);
+            doc.put("tls", p.tls().map(t -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("certificate", t.certificate().toString());
+                m.put("key", t.key().toString());
+                m.put("ca", t.ca().stream().map(Path::toString).toList());
+                m.put("verifyHostname", t.verifyHostname());
+                return m;
+            }).orElse(null));
+            doc.put("timeout", p.timeout().map(Durations::format).orElse(null));
+            doc.put("retries", p.retries().isPresent() ? p.retries().getAsInt() : null);
+            doc.put("points", p.points().size());
+            doc.put("agentWritable", p.agentWrites().stream().map(SiteProfile.WriteGrant::point).toList());
+            if (format == OutputFormat.JSON) {
+                context.println(Json.write(doc, true));
+            } else {
+                Table t = new Table("SETTING", "VALUE");
+                flatten("", doc, t);
+                context.print(t.render());
+            }
+            return ExitCode.SUCCESS.code();
+        }
+
+        private static void flatten(String prefix, Map<?, ?> map, Table t) {
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                String key = prefix + e.getKey();
+                if (key.equals("schema") || e.getValue() == null) {
+                    continue;
+                }
+                if (e.getValue() instanceof Map<?, ?> m) {
+                    flatten(key + ".", m, t);
+                } else {
+                    t.row(key, e.getValue());
+                }
+            }
+        }
+    }
+
+    /** {@code modbus site use}. */
+    @Command(name = "use", description = "Make a site the default: the commands use it when --site and MODBUS_SITE "
+            + "are not given.")
+    public static final class Use extends BaseCommand {
+
+        @Parameters(index = "0", paramLabel = "NAME", description = "The name of the site.")
+        private String name;
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public Use(Context context) {
+            super(context);
+        }
+
+        @Override
+        public List<OutputFormat> outputs() {
+            return OUTPUTS;
+        }
+
+        @Override
+        public String schema() {
+            return SCHEMA;
+        }
+
+        @Override
+        public Integer call() throws IOException {
+            OutputFormat format = context.format("site use", OUTPUTS);
+            Profiles profiles = profiles(context);
+            profiles.load(name);
+            profiles.setDefault(Optional.of(name));
+            done(context, format, "use", name, profiles.file(name), "site '" + name + "' is the default");
+            return ExitCode.SUCCESS.code();
+        }
+    }
+
+    /** {@code modbus site remove}. */
+    @Command(name = "remove", description = "Delete a site profile. A read-only profile is not deleted: only an edit "
+            + "of its file removes the lock.")
+    public static final class Remove extends BaseCommand {
+
+        @Parameters(index = "0", paramLabel = "NAME", description = "The name of the site.")
+        private String name;
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public Remove(Context context) {
+            super(context);
+        }
+
+        @Override
+        public List<OutputFormat> outputs() {
+            return OUTPUTS;
+        }
+
+        @Override
+        public String schema() {
+            return SCHEMA;
+        }
+
+        @Override
+        public Integer call() throws IOException {
+            OutputFormat format = context.format("site remove", OUTPUTS);
+            Profiles profiles = profiles(context);
+            Path file = profiles.file(name);
+            if (!Files.exists(file)) {
+                throw new CliException(ExitCode.USAGE, "no site profile '" + name + "'");
+            }
+            refuseReadOnly(profiles, name, "deleting it");
+            Files.delete(file);
+            boolean wasDefault = profiles.defaultSite().filter(name::equals).isPresent();
+            if (wasDefault) {
+                profiles.setDefault(Optional.empty());
+            }
+            done(context, format, "remove", name, file, "site '" + name + "' deleted"
+                    + (wasDefault ? "; there is no default site now" : ""));
+            return ExitCode.SUCCESS.code();
+        }
+    }
+}

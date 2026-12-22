@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 18%, Canvas); }
+body { margin: 0 auto; padding: 1rem; max-width: 56rem; font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 1.4rem 0 .5rem; }
+label { margin-right: .5rem; } input[type=number] { width: 6rem; }
+button, input, select { font: inherit; padding: .2rem .5rem; }
+table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
+th, td { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid var(--line); }
+td.value { font-variant-numeric: tabular-nums; }
+pre { overflow: auto; max-height: 18rem; background: color-mix(in srgb, CanvasText 5%, Canvas); padding: .5rem; }
+pre:empty { display: none; }
+#message { min-height: 1.4em; font-weight: 600; }
+dialog { max-width: 30rem; border: 1px solid var(--line); border-radius: .5rem; }
+menu { display: flex; justify-content: flex-end; gap: .5rem; padding: 0; }
