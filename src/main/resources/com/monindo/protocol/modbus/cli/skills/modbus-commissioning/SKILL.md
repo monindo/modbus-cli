@@ -20,7 +20,13 @@ points:
     command: {point: pump-command, value: "on"}
     expect: {point: pump-running, value: "on"}
     settle: 30s
+  - name: Outside temperature
+    read: {point: outside-temperature}
+    expect: {min: -30, max: 50}
 ```
+
+Optional keys: `site` (another site is refused), `defaults: {settle, tolerance}`. A `point` is a name of the map or an
+address such as `hr:100`.
 
 3. Show the plan and the dry run:
 
@@ -28,10 +34,15 @@ points:
 modbus --site plant checkout plan.yaml --dry-run
 ```
 
-4. Run it only when the human says so. Never add `--yes` on your own.
+   If the device has only function 06 or only function 16, add `--register-writes single` or `multiple`, or keep it in
+   the site profile. The option applies to the commands and to the values that are written back.
+
+4. Run it only when the human says so. Without a terminal it needs `--yes`: add it only after they approve this plan.
 
 ```bash
 modbus --site plant checkout plan.yaml --report checkout.html --junit checkout.xml
 ```
 
-5. Report failures and every value that was not written back.
+5. Report failures and every value that was not written back. Exit code 6 means that a point did not pass or a value
+   was not written back. The values are written back also after a failure and on Ctrl+C. When the process was killed,
+   use `modbus undo --dry-run` and ask before you run it.

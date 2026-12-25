@@ -1,4 +1,4 @@
-# Output reference
+# Output
 
 ## Formats
 

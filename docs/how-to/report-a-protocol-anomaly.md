@@ -1,4 +1,4 @@
-# Report a problem with a device
+# Report a protocol anomaly
 
 1. Run `modbus --tcp 192.0.2.10 -u 1 probe -o json > probe.json`.
 2. Read the file. It holds the identification of the device and how it answered each read. It holds no values and no

@@ -1,4 +1,4 @@
-# Install the agent skills
+# Install agent skills
 
 The skills tell an AI agent how to use `modbus` safely.
 

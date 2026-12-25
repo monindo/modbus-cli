@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /** The files of the skills, their front matter, their links and the command lines that they show. */
@@ -44,6 +45,25 @@ class SkillsContentTest {
                 }
             }
         }
+    }
+
+    /** A new command must be taught by a skill: its name shows as a command line or as `code`. */
+    @Test
+    void eachCommandIsInASkill() {
+        String text = Bundle.skills().stream().flatMap(s -> s.files().stream()).map(SkillFile::text)
+                .collect(Collectors.joining("\n"));
+        Matcher path = Pattern.compile("\"path\": \"modbus ([a-z -]+)\"")
+                .matcher(CliRun.of(Host.system(), "describe").out());
+        List<String> missing = new ArrayList<>();
+        while (path.find()) {
+            String command = path.group(1);
+            // A shell completion script is for a person; an agent has no use for it.
+            if (!command.equals("completion")
+                    && !Pattern.compile("(?m)(`(modbus )?|^modbus .*\\s)" + command + "(?![a-z-])").matcher(text).find()) {
+                missing.add(command);
+            }
+        }
+        assertThat(missing).isEmpty();
     }
 
     /** Every `modbus ...` line of a code block parses: a wrong option would end with exit code 2 and a usage text. */

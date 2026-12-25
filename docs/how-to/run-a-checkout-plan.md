@@ -1,4 +1,4 @@
-# Check out the points of an installation
+# Run a checkout plan
 
 `modbus checkout` commands each point, waits for the expected value, and writes the values before back.
 

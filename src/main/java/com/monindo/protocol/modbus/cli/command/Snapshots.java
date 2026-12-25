@@ -172,6 +172,7 @@ final class Snapshots {
             m.put("scale", p.scale().toPlainString());
             m.put("offset", p.offset().toPlainString());
             p.measure().ifPresent(u -> m.put("measure", u));
+            p.bit().ifPresent(b -> m.put("bit", b));
             points.add(m);
         }
         doc.put("points", points);

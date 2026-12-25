@@ -14,11 +14,14 @@ import com.monindo.protocol.modbus.cli.output.Text;
 import com.monindo.protocol.modbus.cli.serve.MetricsEndpoint;
 import com.monindo.protocol.modbus.cli.serve.Publisher;
 import com.monindo.protocol.modbus.cli.serve.ServeConfig;
+import com.monindo.protocol.modbus.cli.serve.ServerAccess;
 import com.monindo.protocol.modbus.cli.serve.ServerRun;
+import com.monindo.protocol.modbus.server.ConnectionPolicy;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,6 +51,11 @@ public final class ServeCommand extends BaseCommand {
     @Option(names = "--metrics", paramLabel = "HOST[:PORT]", description = "Serve GET /metrics on this address, port "
             + "9464 by default. It has no authentication.")
     private String metrics;
+
+    @Option(names = "--metrics-allow-from", paramLabel = "ADDRESS", description = "A client address or subnet, such "
+            + "as 192.0.2.0/24, that may read the metrics; repeat it, at most 32 times. Needed when --metrics is not "
+            + "a loopback address. This computer may always read them.")
+    private List<String> metricsAllowFrom = new ArrayList<>();
 
     public ServeCommand(Context context) {
         super(context, "serve");
@@ -114,8 +122,13 @@ public final class ServeCommand extends BaseCommand {
         List<UnitId> units = config.units().stream().map(UnitId::new).toList();
         AtomicBoolean hangUp = new AtomicBoolean();
         InetSocketAddress metricsAddress = metricsAddress();
+        if (metricsAddress == null && !metricsAllowFrom.isEmpty()) {
+            throw new CliException(ExitCode.USAGE, "--metrics-allow-from goes with --metrics");
+        }
+        ConnectionPolicy readers = metricsAddress == null ? null : ServerAccess.metricsReaders(metricsAllowFrom,
+                metricsAddress.getAddress().isLoopbackAddress());
         ServerRun run = server.start(context, publisher, units);
-        try (run; MetricsEndpoint endpoint = metrics(publisher, metricsAddress)) {
+        try (run; MetricsEndpoint endpoint = metrics(publisher, metricsAddress, readers)) {
             publisher.start();
             if (publisher.readsStandardInput()) {
                 publisher.readStandardInput(context.host().stdin());
@@ -185,12 +198,13 @@ public final class ServeCommand extends BaseCommand {
         return new InetSocketAddress(Addresses.literal(hp.host(), "--metrics"), hp.port());
     }
 
-    private static MetricsEndpoint metrics(Publisher publisher, InetSocketAddress address) {
+    private static MetricsEndpoint metrics(Publisher publisher, InetSocketAddress address,
+            ConnectionPolicy readers) {
         if (address == null) {
             return null;
         }
         try {
-            return MetricsEndpoint.start(address, publisher::metrics);
+            return MetricsEndpoint.start(address, readers, publisher::metrics);
         } catch (IOException e) {
             throw new CliException(ExitCode.INTERNAL, "--metrics cannot listen: " + Text.oneLine(e.getMessage()));
         }

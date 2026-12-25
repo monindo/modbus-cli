@@ -10,6 +10,30 @@ A version number has three parts, as the libraries. Before 1.0, a new minor or p
 line; the list says so when it does. The JSON schema of an output gets a new number when a field changes its meaning
 or goes away.
 
+## 0.2.0 - 2026-12-25
+
+- Security: `serve --metrics` on an address that is not loopback now needs `--metrics-allow-from`. Without it, the command
+  stops with a usage error. Add the option to your scripts.
+- Security: the metrics endpoint refuses a client that is not in the list, with the status 403. The list takes 32 entries
+  at most.
+- Security: the container image of `serve` now starts from Ubuntu 22.04, with a fixed digest. CVE-2026-150246 does not
+  affect this base.
+- Writes: `--register-writes both|single|multiple` selects function 06 or 16. The key `register-writes` of a site profile
+  does the same. `gateway run` does not use it.
+- Writes: with `single`, the tool refuses a write that needs several registers in one request. It sends nothing.
+- Point maps: the type `uint64` and the column `bit` are new. A bit of a register is for reading only: use `mask-write` to
+  change it.
+- Correction: `undo` writes the values from before the session, with one write for each range. Before, it also sent the
+  values in between.
+- Correction: several clients that write at the same time no longer stop `gateway run`.
+- TLS: the connection error and `doctor` tell why the handshake failed. Examples are an untrusted certificate, another
+  name or an expired certificate.
+- Snapshots: the option for the file is now `snapshot --file`. The earlier name `--to` still works.
+- Agents: the descriptions of the MCP tools give the defaults and the limits. The skills cover every command.
+- Container: the scripts `container/build.sh` and `container/smoke.sh` build and test the image. The guide gives options
+  that protect the container.
+- Documentation: the pages have a new structure and new addresses.
+
 ## 0.1.3 - 2026-12-22
 
 - First release of the `modbus` command.

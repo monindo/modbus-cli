@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -136,6 +138,36 @@ class ToolboxTest {
             target(site, 5, "checkout", dir.resolve("other.yaml").toString(), "--yes");
             Files.writeString(dir.resolve("bad.yaml"), "points: [{read: {point: \"hr:0\"}}]");
             target(site, 2, "checkout", dir.resolve("bad.yaml").toString());
+        }
+    }
+
+    @Test
+    void undoNeverSendsAValueInBetween() throws IOException {
+        try (TestSite site = TestSite.start(dir)) {
+            target(site, 0, "write", "hr:0", "5", "--yes");
+            Files.writeString(dir.resolve("plan.yaml"),
+                    "points: [{name: a, command: {point: \"hr:0\", value: 50}}]");
+            target(site, 0, "checkout", dir.resolve("plan.yaml").toString(), "--yes");
+            // The checkout wrote 50, then 5 again: there is nothing to undo.
+            CliRun none = target(site, 0, "undo", "--yes");
+            assertThat(none.out() + none.err()).contains("nothing to write").doesNotContain("50");
+
+            // One session that wrote 6 then 7 to hr:0, and hr:0-1 in between.
+            target(site, 0, "write", "hr:0", "6", "--yes");
+            target(site, 0, "write", "hr:0", "8", "9", "--yes");
+            target(site, 0, "write", "hr:0", "7", "--yes");
+            Path trail = dir.resolve("state/audit.jsonl");
+            List<String> lines = new ArrayList<>(Files.readAllLines(trail));
+            for (int i = lines.size() - 3; i < lines.size(); i++) {
+                lines.set(i, lines.get(i).replaceAll("\"session\":\"[^\"]+\"", "\"session\":\"one\""));
+            }
+            Files.write(trail, lines);
+            CliRun plan = target(site, 0, "undo", "--dry-run", "-o", "json");
+            assertThat(plan.out().split("\"summary\"", -1)).hasSize(2);
+            assertThat(plan.out()).contains("undo: write back [5, 1] to hr:0");
+            target(site, 0, "undo", "--yes");
+            assertThat(target(site, 0, "read", "hr:0", "-o", "json").out()).contains("\"value\": 5,");
+            assertThat(Files.readAllLines(trail)).hasSize(lines.size() + 1);
         }
     }
 

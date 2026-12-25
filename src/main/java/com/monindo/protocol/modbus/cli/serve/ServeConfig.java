@@ -215,7 +215,7 @@ public record ServeConfig(List<Entry> points, Map<Integer, Map<Integer, String>>
             }
         }
         try {
-            Point p = PointCsv.point(fields);
+            Point p = PointCsv.served(fields);
             boolean writable = m.bool("writable").orElse(false);
             if (writable && !p.table().writable()) {
                 throw m.error("only coils and holding registers can be writable");

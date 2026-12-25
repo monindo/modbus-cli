@@ -23,8 +23,8 @@ import java.util.Optional;
 
 /**
  * A point map as CSV, in the format of the library, and a point from named fields. A header line, then one point for each line. The columns {@code name} and {@code address} are
- * required; {@code unit}, {@code type}, {@code length}, {@code order}, {@code scale}, {@code offset} and
- * {@code measure} are optional.
+ * required; {@code unit}, {@code type}, {@code length}, {@code order}, {@code scale}, {@code offset},
+ * {@code measure} and {@code bit} are optional.
  */
 public final class PointCsv {
 
@@ -33,7 +33,7 @@ public final class PointCsv {
 
     /** The columns, in the order that the CLI writes. */
     public static final List<String> COLUMNS = List.of("name", "unit", "address", "type", "length", "order", "scale",
-            "offset", "measure");
+            "offset", "measure", "bit");
 
     private PointCsv() {
     }
@@ -90,10 +90,17 @@ public final class PointCsv {
             case INPUT_REGISTER -> Point.inputRegister(name, ref.address());
             case HOLDING_REGISTER -> Point.holdingRegister(name, ref.address());
         };
-        b.type(type);
+        if (f.containsKey("bit")) {
+            if (f.containsKey("type") && type != ValueType.BOOL) {
+                throw new IllegalArgumentException("a bit of a register has the type bool");
+            }
+            b.bit(whole(f.get("bit"), 0, 15, "bit"));
+        } else {
+            b.type(type);
+        }
         if (f.containsKey("length")) {
             b.length(whole(f.get("length"), 1, 125, "length"));
-        } else if (type.registers() == 0) {
+        } else if (type == ValueType.STRING) {
             throw new IllegalArgumentException("a string needs a length in registers");
         }
         WordOrder order = WordOrder.ABCD;
@@ -115,6 +122,23 @@ public final class PointCsv {
             b.measure(measure);
         }
         return b.build();
+    }
+
+    /**
+     * Makes a point that a device of this program serves.
+     *
+     * @param f the fields by column name
+     * @return the point
+     * @throws IllegalArgumentException for a field that is missing or not valid, or a bool in a register: a device
+     *                                  serves the whole register
+     */
+    public static Point served(Map<String, String> f) {
+        Point p = point(f);
+        if (!p.table().bits() && p.type() == ValueType.BOOL) {
+            throw new IllegalArgumentException("a register cannot be served as a bool: give the whole register as "
+                    + "uint16");
+        }
+        return p;
     }
 
     /**

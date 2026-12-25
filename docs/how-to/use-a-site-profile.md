@@ -34,6 +34,13 @@ To use another site for one command, add `--site NAME`, or set `MODBUS_SITE`.
 
 Add `--read-only` to `site add`. Then each change is refused. Only an edit of the profile file removes the lock.
 
+## Keep the write functions of a device
+
+If the device has only function 16 to write registers, add `--register-writes multiple` to `site add`. If it has only
+function 06, add `--register-writes single`. All commands that write registers then use the function of the device.
+
+For a profile that exists, add the line `register-writes: multiple` to its file.
+
 ## Edit the file
 
 `modbus site show plant` prints the settings. The [configuration reference](../reference/configuration.md) describes

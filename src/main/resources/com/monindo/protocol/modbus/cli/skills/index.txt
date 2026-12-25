@@ -2,6 +2,10 @@
 # SkillsContentTest checks this list against the files.
 modbus-cli/SKILL.md
 modbus-cli/references/addresses.md
+modbus-cli/references/changes.md
+modbus-cli/references/functions.md
+modbus-cli/references/servers.md
+modbus-cli/references/sites.md
 modbus-troubleshoot/SKILL.md
 modbus-troubleshoot/references/exceptions.md
 modbus-map/SKILL.md

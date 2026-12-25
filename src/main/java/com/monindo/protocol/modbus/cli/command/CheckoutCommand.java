@@ -76,6 +76,7 @@ public final class CheckoutCommand extends BaseCommand {
                 byStep.put(s, c);
             }
         }
+        Writes.checkFunctions(context, commands, false);
         if (!commands.isEmpty() && gate.confirmPlan(commands) == SafetyGate.Result.DRY_RUN) {
             Changes.report(this, gate, SafetyGate.Result.DRY_RUN, commands);
             return ExitCode.SUCCESS.code();
@@ -107,7 +108,7 @@ public final class CheckoutCommand extends BaseCommand {
                     // Listed before it is sent: after a timeout the device may have the value.
                     sent.add(c);
                     try {
-                        gate.send(c, commands, x -> Writes.send(context.session().client(), x, false));
+                        gate.send(c, commands, x -> Writes.send(context, x, false));
                     } catch (com.monindo.protocol.modbus.ModbusExceptionResponse e) {
                         sent.remove(sent.size() - 1);
                         outcomes.add(new Outcome(s.name(), "fail", s.expect().describe(), e.getMessage()));
@@ -185,7 +186,7 @@ public final class CheckoutCommand extends BaseCommand {
         Collections.reverse(back);
         for (Change c : back) {
             try {
-                gate.send(c, back, x -> Writes.send(context.session().client(), x, false));
+                gate.send(c, back, x -> Writes.send(context, x, false));
             } catch (ModbusException | CliException e) {
                 notRestored.add(c.summary() + " on unit " + c.unit() + ": " + Text.oneLine(e.getMessage()));
                 context.diagnostic("error: not done: " + notRestored.get(notRestored.size() - 1));

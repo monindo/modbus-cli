@@ -3,6 +3,7 @@ package com.monindo.protocol.modbus.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -132,5 +133,50 @@ class SiteAndMapTest {
         assertThat(ok("version", "--output", "table").out()).contains("modbus-common");
         assertThat(site.run("nothing").code()).isEqualTo(2);
         assertThat(site.run().code()).isEqualTo(2);
+    }
+
+    /** One bit of a register and a whole register as a bool can be read. They are not written or served. */
+    @Test
+    void aMapNamesTheBitsOfARegister() throws IOException {
+        site.file("map.csv", """
+                name,unit,address,type,bit
+                low,1,hr:1,bool,0
+                high,1,hr:1,,9
+                any,1,hr:1,bool,
+                big,1,hr:10,uint64,
+                """);
+        ok("--tcp", site.address(), "--unit", "1", "--timeout", "2s", "site", "add", "plant");
+        ok("site", "use", "plant");
+        ok("map", "import", "map.csv");
+        ok("write", "hr:1", "512", "--yes");
+        ok("write", "hr:10", "18446744073709551615", "--type", "uint64", "--yes");
+        assertThat(ok("read", "--output", "csv").out().lines().skip(1).map(line -> line.split(",")[4]))
+                .containsExactly("off", "on", "on", "18446744073709551615");
+        assertThat(ok("map", "export").out()).contains("name,unit,address,type,length,order,scale,offset,measure,bit",
+                "high,1,hr:1,bool,");
+        CliRun refused = site.run("write", "high", "0", "--yes");
+        assertThat(refused.code()).isEqualTo(2);
+        assertThat(refused.err()).contains("mask-write");
+        ok("snapshot", "--to", "s.json");
+        assertThat(Files.readString(dir.resolve("s.json"))).contains("\"bit\": 9");
+        int free;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            free = socket.getLocalPort();
+        }
+        ok("--site", "plant", "sim", "--map", "--listen", "127.0.0.1:" + free, "--duration", "200ms");
+        for (String line : new String[] {"low,hr:1,int16,2", "low,hr:1,bool,16", "low,coil:3,bool,1"}) {
+            site.file("bad.csv", "name,address,type,bit\n" + line + "\n");
+            assertThat(site.run("map", "check", "bad.csv").code()).as(line).isNotZero();
+        }
+        for (String point : new String[] {"{name: a, address: \"hr:0\", bit: 2, value: 1}",
+            "{name: a, address: \"hr:0\", type: bool, value: 1}"}) {
+            site.file("c.yaml", "points:\n  - " + point + "\n");
+            for (String[] args : new String[][] {{"serve", "c.yaml", "--check"},
+                {"sim", "--file", "c.yaml"}}) {
+                CliRun run = site.run(args);
+                assertThat(run.code()).as(run.err()).isEqualTo(2);
+                assertThat(run.err()).contains("whole register as uint16");
+            }
+        }
     }
 }

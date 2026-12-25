@@ -22,6 +22,14 @@ A point map gives names, types, scales and units to Modbus addresses. See
    `modbus --read-only --tcp 192.0.2.10 -u 1 read hr:100 --type float32 --order cdab`.
 5. Import into a site: `modbus --site NAME map import FILE`. Then `modbus --site NAME --read-only read`.
 
+## Export the map of a site
+
+```
+modbus --site plant map export --file points.csv
+```
+
+`--file` writes a new file. A site profile must exist before an import: see `modbus site add`.
+
 ## Compare two maps
 
 `modbus map diff OLD.csv NEW.csv` lists the points added, removed and changed.

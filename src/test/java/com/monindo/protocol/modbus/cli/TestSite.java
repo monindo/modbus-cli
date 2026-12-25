@@ -24,6 +24,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /** A temporary configuration directory and a loopback device, for the tests of the commands. */
@@ -58,23 +61,35 @@ public final class TestSite implements AutoCloseable {
     /** The clock of the hosts. */
     public Clock clock = CLOCK;
 
-    private TestSite(Path dir, ModbusServer server) {
+    /** The functions of the writes that the device got, in order, also those that it refused. */
+    public final List<Integer> writes;
+    /** The write functions that the device does not have: it answers exception 1. */
+    public final Set<Integer> absent;
+
+    private TestSite(Path dir, ModbusServer server, List<Integer> writes, Set<Integer> absent) {
+        this.writes = writes;
+        this.absent = absent;
         this.dir = dir;
         this.server = server;
     }
 
     /** A device that accepts writes, and empty directories under {@code dir}. */
     public static TestSite start(Path dir) throws IOException {
+        List<Integer> writes = new CopyOnWriteArrayList<>();
+        Set<Integer> absent = ConcurrentHashMap.newKeySet();
         Simulation device = Simulation.parse(DEVICE, "device.yaml", 1, CLOCK);
         ModbusServer server = device.serve(model -> ModbusServer.tcp(
                         new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), model)
                 .units(new UnitId(1), new UnitId(2))
                 .connections(ConnectionPolicy.allowAll())
-                .writes(ServerAccess.writes(List.of("127.0.0.0/8", "::1"), List.of()))
+                .writes(ServerAccess.writes(List.of("127.0.0.0/8", "::1"), List.of()).and(request -> {
+                    writes.add(request.function().value());
+                    return !absent.contains(request.function().value());
+                }))
                 .listener(e -> { })
                 .build());
         server.start();
-        return new TestSite(dir, server);
+        return new TestSite(dir, server, writes, absent);
     }
 
     /** The directory. */

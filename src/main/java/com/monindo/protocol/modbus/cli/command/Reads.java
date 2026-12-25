@@ -2,8 +2,8 @@ package com.monindo.protocol.modbus.cli.command;
 
 import com.monindo.protocol.modbus.cli.point.References;
 import com.monindo.protocol.modbus.CoilValues;
+import com.monindo.protocol.modbus.ExceptionCode;
 import com.monindo.protocol.modbus.ModbusException;
-import com.monindo.protocol.modbus.ModbusExceptionResponse;
 import com.monindo.protocol.modbus.RegisterValues;
 import com.monindo.protocol.modbus.UnitId;
 import com.monindo.protocol.modbus.cli.Context;
@@ -11,20 +11,28 @@ import com.monindo.protocol.modbus.cli.Session;
 import com.monindo.protocol.modbus.cli.point.Codec;
 import com.monindo.protocol.modbus.points.Table;
 import com.monindo.protocol.modbus.points.Point;
+import com.monindo.protocol.modbus.points.PointValue;
 import com.monindo.protocol.modbus.client.ModbusClient;
+import com.monindo.protocol.modbus.client.poll.ReadPlan;
+import com.monindo.protocol.modbus.client.poll.ReadRequest;
+import com.monindo.protocol.modbus.client.poll.Sample;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * Reads the items of points. Points of one unit and table that are close go in one request; when the device refuses a
  * merged request with an exception, each point is read alone, so that one bad address does not hide the others.
  */
 final class Reads {
+
+    /** Any refusal of a merged request reads its points alone. */
+    private static final ExceptionCode[] EVERY_CODE = IntStream.rangeClosed(1, 255).mapToObj(ExceptionCode::new)
+            .toArray(ExceptionCode[]::new);
 
     private Reads() {
     }
@@ -61,64 +69,33 @@ final class Reads {
 
     /** Reads points, in the order given. A gap of {@code maxGap} items between two points is read and ignored. */
     static List<Value> read(Context context, List<Point> points, int maxGap) {
+        if (points.isEmpty()) {
+            return List.of();
+        }
         Session session = context.session();
-        record Key(int unit, Table table) {
+        List<Point> named = points.stream().map(p -> Points.at(p, session.unit(References.unit(p)))).toList();
+        // A person who asks for a point wants its own answer: each request is tried, also after a time-out.
+        ReadPlan plan = ReadPlan.builder(named).maxGap(maxGap).stopWhenSilent(false).splitOn(EVERY_CODE).build();
+        Set<ReadRequest> traced = new HashSet<>();
+        List<Sample> samples = Session.await(session.client().unit(named.get(0).unit().orElseThrow()).read(plan,
+                sample -> sample.request().filter(traced::add).ifPresent(r -> context.trace("read unit "
+                        + r.unit().value() + " " + sample.point().table().label() + ":" + r.address() + " count "
+                        + r.quantity()))));
+        List<Value> out = new ArrayList<>(points.size());
+        for (int i = 0; i < samples.size(); i++) {
+            out.add(value(points.get(i), samples.get(i)));
         }
-        Map<Key, List<Integer>> groups = new LinkedHashMap<>();
-        for (int i = 0; i < points.size(); i++) {
-            Point p = points.get(i);
-            groups.computeIfAbsent(new Key(session.unit(References.unit(p)).value(), p.table()), k -> new ArrayList<>()).add(i);
-        }
-        Value[] out = new Value[points.size()];
-        ModbusClient client = session.client();
-        groups.forEach((key, indexes) -> {
-            indexes.sort(Comparator.comparingInt(i -> points.get(i).address()));
-            int from = 0;
-            while (from < indexes.size()) {
-                int start = points.get(indexes.get(from)).address();
-                int end = start + points.get(indexes.get(from)).length();
-                int to = from + 1;
-                while (to < indexes.size()) {
-                    Point next = points.get(indexes.get(to));
-                    int nextEnd = Math.max(end, next.address() + next.length());
-                    if (next.address() > end + maxGap || nextEnd - start > key.table().maxRead()) {
-                        break;
-                    }
-                    end = nextEnd;
-                    to++;
-                }
-                block(context, client, key.unit(), points, indexes.subList(from, to), start, end, out);
-                from = to;
-            }
-        });
-        return Arrays.asList(out);
+        return out;
     }
 
-    private static void block(Context context, ModbusClient client, int unit, List<Point> points,
-            List<Integer> indexes, int start, int end, Value[] out) {
-        Point first = points.get(indexes.get(0));
-        try {
-            context.trace("read unit " + unit + " " + first.table().label() + ":" + start + " count " + (end - start));
-            int[] items = items(client, new UnitId(unit), first.table(), start, end - start);
-            for (int i : indexes) {
-                Point p = points.get(i);
-                out[i] = value(p, unit, Arrays.copyOfRange(items, p.address() - start,
-                        p.address() - start + p.length()));
-            }
-        } catch (ModbusExceptionResponse e) {
-            if (indexes.size() > 1) {
-                for (int i : indexes) {
-                    Point p = points.get(i);
-                    block(context, client, unit, points, List.of(i), p.address(), p.address() + p.length(), out);
-                }
-                return;
-            }
-            out[indexes.get(0)] = new Value(first, unit, List.of(), null, Optional.of(e));
-        } catch (ModbusException e) {
-            for (int i : indexes) {
-                out[i] = new Value(points.get(i), unit, List.of(), null, Optional.of(e));
-            }
+    private static Value value(Point point, Sample sample) {
+        int unit = sample.point().unit().orElseThrow().value();
+        if (sample.failure().isPresent()) {
+            return new Value(point, unit, List.of(), null, sample.failure());
         }
+        int[] items = sample.registers().map(RegisterValues::toArray).orElseGet(
+                () -> new int[] {sample.value().orElseThrow().equals(PointValue.of(true)) ? 1 : 0});
+        return value(point, unit, items);
     }
 
     /** The value of a point from its items. */

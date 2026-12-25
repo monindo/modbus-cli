@@ -35,11 +35,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The gateway, the test certificates, the writes of an agent and the web explorer. */
@@ -140,6 +142,43 @@ class GatewayAndAgentTest {
             expect(site, 2, "--tcp", to, "gateway", "run", "--units", "0");
             expect(site, 2, "--tcp", to, "gateway", "run", "--units", "1", "--allow-write-role", "operator");
             expect(site, 2, "gateway");
+        }
+    }
+
+    /** The writes go one at a time. The clients that wait must not hold the threads that bring the answers. */
+    @Test
+    @Timeout(60)
+    void theGatewayTakesTheWritesOfSeveralClientsAtOnce() throws Exception {
+        try (TestSite site = TestSite.start(dir); ModbusServer target = ModbusServer
+                .tcp(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), new LineFunctionsTest.Device())
+                .units(new UnitId(1)).connections(ConnectionPolicy.allowAll()).writes(RequestPolicy.allowAll())
+                .build()) {
+            target.start();
+            int port = freePort();
+            List<ModbusClient> clients = new ArrayList<>();
+            try (Running gateway = Running.start(site.host(), "Stop with Ctrl+C", "--tcp",
+                    "127.0.0.1:" + target.port(), "gateway", "run", "--listen", "127.0.0.1:" + port, "--units", "1",
+                    "--allow-write", "127.0.0.1")) {
+                for (int i = 0; i < 8; i++) {
+                    ModbusClient client = ModbusClient.tcp("127.0.0.1", port)
+                            .requestTimeout(Duration.ofSeconds(10)).build();
+                    clients.add(client);
+                    client.connect().toCompletableFuture().get(10, TimeUnit.SECONDS);
+                }
+                List<CompletableFuture<Void>> writes = new ArrayList<>();
+                for (int round = 0; round < 10; round++) {
+                    for (ModbusClient client : clients) {
+                        writes.add(client.writeSingleRegister(new UnitId(1), 0, round).toCompletableFuture());
+                    }
+                }
+                for (CompletableFuture<Void> write : writes) {
+                    write.get(20, TimeUnit.SECONDS);
+                }
+            } finally {
+                clients.forEach(ModbusClient::close);
+            }
+            assertThat(Files.readAllLines(dir.resolve("state/audit.jsonl"))).hasSize(80)
+                    .allMatch(line -> line.contains("\"result\":\"ok\""));
         }
     }
 
@@ -253,6 +292,31 @@ class GatewayAndAgentTest {
 
     private static final String INITIALIZE = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
             + "{\"capabilities\":{%s}}}";
+
+    /** The device has function 16 only: the option of the server and the key of the profile reach the write tool. */
+    @Test
+    void anAgentWritesWithTheFunctionOfTheDevice() throws Exception {
+        try (TestSite site = TestSite.start(dir)) {
+            site.absent.add(6);
+            profile(site);
+            try (Agent agent = new Agent(site.host(), "--site", "plant", "mcp", "--allow-write")) {
+                agent.ask(INITIALIZE.formatted(""));
+                assertThat(agent.ask(write(3, "setpoint", 55, ""))).contains("\"isError\":true", "--register-writes");
+            }
+            try (Agent agent = new Agent(site.host(), "--site", "plant", "--register-writes", "multiple", "mcp",
+                    "--allow-write")) {
+                agent.ask(INITIALIZE.formatted(""));
+                assertThat(agent.ask(write(3, "setpoint", 56, ""))).contains("\"isError\":false");
+            }
+            Path file = dir.resolve("config/sites/plant.yaml");
+            Files.writeString(file, Files.readString(file) + "register-writes: multiple\n");
+            try (Agent agent = new Agent(site.host(), "--site", "plant", "mcp", "--allow-write")) {
+                agent.ask(INITIALIZE.formatted(""));
+                assertThat(agent.ask(write(3, "setpoint", 57, ""))).contains("\"isError\":false");
+            }
+            assertThat(site.writes).containsExactly(6, 16, 16);
+        }
+    }
 
     @Test
     void anAgentWritesOnlyWhatTheProfileLists() throws Exception {

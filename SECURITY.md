@@ -7,7 +7,7 @@ that has no fix yet.
 
 Include in your report:
 
-1. The repository and the version.
+1. The repository and the version (`modbus version`).
 2. What an attacker can do, and what access the attacker needs.
 3. The steps, a packet capture or a test that shows the problem.
 4. The name to credit, if you want one.
@@ -33,7 +33,10 @@ Examples:
 - A message from a device, or a file that the command reads, stops it, or uses memory, threads or time without a
   limit.
 - A change reaches a device without the confirmation, or in read-only mode.
-- A server of the command (`sim`) admits a client or accepts a write that its options must refuse.
+- A server of the command (`sim`, `serve`, `gateway run` or `ui`) admits a client or accepts a write that it must
+  refuse.
+- The web explorer (`ui`) listens on an address that is not loopback, or answers a request for data or a change
+  without the key of the session.
 - Text from a device or a file controls the terminal, or runs in the shell.
 - A change is not in the audit trail.
 - A private key or a password appears in an output, a log or the audit trail.

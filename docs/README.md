@@ -1,29 +1,56 @@
 # Documentation of modbus-cli
 
+Start with [Read your first value](tutorials/read-your-first-value.md). Then use the how-to guides for a task, the
+reference for exact names and defaults, and the explanation to understand the design.
+
+## Tutorials
+
 | Page | Content |
 |---|---|
-| [Read your first value](tutorials/read-your-first-value.md) | the simulator, a read, a point map and a write |
-| [Use a site profile](guides/use-a-site-profile.md) | keep the target, the safety settings and the points |
-| [Make a point map](guides/make-a-point-map.md) | names and units for addresses |
-| [Connect on a serial line](guides/connect-on-a-serial-line.md) | RTU and ASCII, adapters and converters |
-| [Use Modbus/TCP Security](guides/use-modbus-tls.md) | certificates on both sides |
-| [Find why a device does not answer](guides/troubleshoot.md) | the checks, in order |
-| [Publish values from scripts and files](guides/publish-values-from-scripts.md) | be a Modbus server for your values |
-| [Run serve as a service](guides/run-serve-as-a-service.md) | systemd and container |
-| [Keep and restore the values of a device](guides/snapshot-and-undo.md) | snapshot, diff, restore, undo |
-| [Survey a site](guides/survey-a-site.md) | what answers behind a target |
-| [Check out an installation](guides/check-out-outputs.md) | command, check, write back |
-| [Report a problem with a device](guides/report-a-device-problem.md) | a probe report for an issue |
-| [Give an AI agent access](guides/use-with-an-ai-agent.md) | the MCP server, with or without writes |
-| [Forward clients to a target](guides/run-a-gateway.md) | a gateway to a serial line |
-| [Explore a target in a browser](guides/use-the-web-explorer.md) | the web explorer |
-| [Make certificates for a test](guides/make-test-certificates.md) | an authority, a server, clients with roles |
-| [Install the agent skills](guides/install-agent-skills.md) | let an AI agent use `modbus` |
-| [Safety](concepts/safety.md) | what protects the equipment |
-| [Command reference](reference/commands.md) | every command and option |
-| [Configuration reference](reference/configuration.md) | files, directories and environment variables |
-| [Configuration of serve](reference/serve-configuration.md) | points, sources, programs and writes |
-| [Checkout plan](reference/checkout-plan.md) | the file of `checkout` |
-| [MCP server](reference/mcp.md) | tools and limits |
-| [Output reference](reference/output.md) | formats, schemas and exit codes |
-| [Limits](reference/limits.md) | limits and defaults |
+| [Read your first value](tutorials/read-your-first-value.md) | The simulator, a read, a point map and a write |
+
+## How-to guides
+
+| Page | Content |
+|---|---|
+| [Use a site profile](how-to/use-a-site-profile.md) | Keep the target, the safety settings and the points |
+| [Make a point map](how-to/make-a-point-map.md) | Names and units for addresses |
+| [Connect on a serial line](how-to/connect-on-a-serial-line.md) | RTU and ASCII, adapters and converters |
+| [Use Modbus/TCP Security](how-to/use-modbus-tls.md) | Certificates on both sides |
+| [Find why a device does not answer](how-to/troubleshoot.md) | The checks, in order |
+| [Publish values from scripts and files](how-to/publish-values-from-scripts.md) | Be a Modbus server for your values |
+| [Run serve as a service](how-to/run-serve-as-a-service.md) | Systemd and container |
+| [Keep and restore the values of a device](how-to/snapshot-and-undo.md) | Snapshot, diff, restore, undo |
+| [Survey a site](how-to/survey-a-site.md) | What answers behind a target |
+| [Run a checkout plan](how-to/run-a-checkout-plan.md) | Command, check, write back |
+| [Report a protocol anomaly](how-to/report-a-protocol-anomaly.md) | A probe report for an issue |
+| [Connect an AI agent with MCP](how-to/connect-an-ai-agent-with-mcp.md) | The MCP server, with or without writes |
+| [Forward clients to a target](how-to/run-a-gateway.md) | A gateway to a serial line |
+| [Explore devices in a browser](how-to/explore-devices-in-a-browser.md) | The web explorer |
+| [Make certificates for a test](how-to/make-test-certificates.md) | An authority, a server, clients with roles |
+| [Install agent skills](how-to/install-agent-skills.md) | Let an AI agent use `modbus` |
+
+## Reference
+
+| Page | Content |
+|---|---|
+| [Command reference](reference/commands.md) | Every command and option |
+| [Configuration](reference/configuration.md) | Files, directories and environment variables |
+| [Configuration of serve](reference/serve-configuration.md) | Points, sources, programs and writes |
+| [Checkout plan](reference/checkout-plan.md) | The file of `checkout` |
+| [MCP server](reference/mcp.md) | Tools and limits |
+| [Output](reference/output.md) | Formats, schemas and exit codes |
+| [Limits](reference/limits.md) | Limits and defaults |
+
+## Explanation
+
+| Page | Content |
+|---|---|
+| [Safety rules](explanation/safety.md) | What protects the equipment |
+
+## Maintenance
+
+`reference/commands.md` and `reference/limits.md` are the output of `modbus describe --output md --page
+commands|limits`. Do not edit them. The other pages describe the current code: update a page when a command, a default
+or a behaviour that it describes changes. `DocsConsistencyTest` checks that every page is in this index and that its
+links resolve.

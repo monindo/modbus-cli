@@ -1,4 +1,4 @@
-# Give an AI agent access over MCP
+# Connect an AI agent with MCP
 
 `modbus mcp` is a Model Context Protocol server. Its tools only read, unless you allow writes.
 

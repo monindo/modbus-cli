@@ -7,6 +7,7 @@ import com.monindo.protocol.modbus.cli.config.Yaml;
 import com.monindo.protocol.modbus.cli.output.Text;
 import com.monindo.protocol.modbus.cli.point.Codec;
 import com.monindo.protocol.modbus.points.Table;
+import com.monindo.protocol.modbus.points.ValueType;
 import com.monindo.protocol.modbus.points.Point;
 import com.monindo.protocol.modbus.cli.point.PointCsv;
 import com.monindo.protocol.modbus.cli.serve.DeviceImage;
@@ -124,7 +125,13 @@ public final class Simulation {
     public static Simulation of(List<Point> map, int defaultUnit, Clock clock) {
         Simulation s = new Simulation(clock);
         for (Point p : map) {
-            s.add(References.unit(p).orElse(defaultUnit), p, p.table().writable(), Optional.empty(), null);
+            int unit = References.unit(p).orElse(defaultUnit);
+            if (!p.table().bits() && p.type() == ValueType.BOOL) {
+                // The device has the whole register, also when the map names its bits.
+                s.item(unit, p.table(), p.address(), 0);
+                continue;
+            }
+            s.add(unit, p, p.table().writable(), Optional.empty(), null);
         }
         return s;
     }
@@ -153,7 +160,7 @@ public final class Simulation {
                 }
             }
             try {
-                Point p = PointCsv.point(fields);
+                Point p = PointCsv.served(fields);
                 boolean writable = m.bool("writable").orElse(false);
                 if (writable && !p.table().writable()) {
                     throw m.error("only coils and holding registers can be writable");

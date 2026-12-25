@@ -101,6 +101,11 @@ public final class RootCommand implements Callable<Integer> {
             description = "The retries of a read, 0 to 10. Default: 0. A write is sent once.")
     private Integer retries;
 
+    @Option(names = "--register-writes", paramLabel = "FUNCTIONS", scope = ScopeType.INHERIT,
+            description = "The functions that the device has to write holding registers: both, single (06 only) or "
+                    + "multiple (16 only). Default: the site profile, else both: 06 for one register, 16 for more.")
+    private String registerWrites;
+
     @Option(names = "--yes", scope = ScopeType.INHERIT,
             description = "Confirm the change without a question. Needed to change a device when no terminal can ask.")
     private boolean yes;
@@ -177,6 +182,11 @@ public final class RootCommand implements Callable<Integer> {
     /** {@code --retries}, or {@code null}. */
     public Integer retries() {
         return retries;
+    }
+
+    /** {@code --register-writes}, or {@code null}. */
+    public String registerWrites() {
+        return registerWrites;
     }
 
     /** Whether {@code --yes} was given. */

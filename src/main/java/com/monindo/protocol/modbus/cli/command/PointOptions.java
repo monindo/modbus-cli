@@ -8,7 +8,7 @@ import picocli.CommandLine.Option;
 final class PointOptions {
 
     @Option(names = "--type", paramLabel = "TYPE", description = "For an address: bool, int16, uint16, int32, uint32, "
-            + "int64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16.")
+            + "int64, uint64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16.")
     String type;
 
     @Option(names = "--order", paramLabel = "ORDER", description = "For an address: the word and byte order, abcd, "

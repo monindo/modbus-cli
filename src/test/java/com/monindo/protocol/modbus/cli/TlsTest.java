@@ -2,6 +2,7 @@ package com.monindo.protocol.modbus.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.monindo.protocol.modbus.cli.tls.HandshakeFailure;
 import com.monindo.protocol.modbus.support.TestPki;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -80,6 +81,62 @@ class TlsTest {
                 sim.join(Duration.ofSeconds(10));
             }
         }
+    }
+
+    @Test
+    void aRefusedServerSaysWhy() throws Exception {
+        try (TestSite site = TestSite.start(dir)) {
+            site.clock = java.time.Clock.systemUTC();
+            // The server certificate of "pki" names another host; "other" has its own authority.
+            assertThat(site.run("tls", "cert", "pki", "--server", "other.example", "--client", "op=operator").code())
+                    .isZero();
+            assertThat(site.run("tls", "cert", "other", "--client", "op=operator").code()).isZero();
+            site.file("pki/wrong-ca.yaml", "certificate: op.pem\nkey: op-key.pem\nca: [../other/ca.pem]\n");
+            int port;
+            try (ServerSocket s = new ServerSocket(0)) {
+                port = s.getLocalPort();
+            }
+            StringWriter out = new StringWriter();
+            StringWriter err = new StringWriter();
+            Thread sim = Thread.ofPlatform().start(() -> Main.run(new String[] {"--tls-files", "pki/server-tls.yaml",
+                "sim", "--listen", "127.0.0.1:" + port}, new PrintWriter(out, true), new PrintWriter(err, true),
+                    false, site.host()));
+            try {
+                long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                while (!out.toString().contains("simulating") && sim.isAlive() && System.nanoTime() < end) {
+                    Thread.sleep(10);
+                }
+                String target = "127.0.0.1:" + port;
+                String[][] cases = {{"pki/wrong-ca.yaml", "is not trusted", "'ca' of the TLS files"},
+                    {"pki/op-tls.yaml", "is for another name", "a name or address that the certificate holds"}};
+                for (String[] c : cases) {
+                    CliRun read = site.run("--tls", target, "--tls-files", c[0], "-u", "1", "read", "hr:0");
+                    assertThat(read.code()).as(read.err()).isEqualTo(3);
+                    assertThat(read.err()).contains("modbus: cannot connect: the certificate of the server " + c[1],
+                            "warning: TLS_HANDSHAKE_FAILED");
+                    CliRun doctor = site.run("--tls", target, "--tls-files", c[0], "-u", "1", "doctor");
+                    assertThat(doctor.code()).isEqualTo(6);
+                    assertThat(doctor.out()).contains(c[1], c[2]);
+                }
+            } finally {
+                sim.interrupt();
+                sim.join(Duration.ofSeconds(10));
+            }
+        }
+    }
+
+    @Test
+    void theReasonOfAFailedHandshake() {
+        // The causes that the runtime gives for an expired certificate.
+        var path = new java.security.cert.CertPathValidatorException("validity check failed",
+                new java.security.cert.CertificateExpiredException("NotAfter: then"));
+        var tls = new javax.net.ssl.SSLHandshakeException("PKIX path validation failed");
+        tls.initCause(path);
+        assertThat(HandshakeFailure.of(new IOException(tls))).get().extracting(HandshakeFailure::reason).asString()
+                .contains("has expired");
+        assertThat(HandshakeFailure.of(new javax.net.ssl.SSLHandshakeException("no\u001b[2J"))).get()
+                .extracting(HandshakeFailure::reason).asString().contains("handshake failed").doesNotContain("\u001b");
+        assertThat(HandshakeFailure.of(new java.net.ConnectException("refused"))).isEmpty();
     }
 
     @Test

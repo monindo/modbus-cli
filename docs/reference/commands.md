@@ -32,6 +32,7 @@ modbus [--help] [--version] [GLOBAL OPTIONS] COMMAND
 | `-u`, `--unit` | `ID` | The unit id (slave address), 0 to 255. 0 on a serial line is a broadcast. Default: the unit of the point or of the site profile, else 255 over TCP and 1 on a serial line. Global: it applies to every command. |
 | `--timeout` | `DURATION` | The time to wait for an answer, 100ms to 60s. Default: 1s. Global: it applies to every command. |
 | `--retries` | `N` | The retries of a read, 0 to 10. Default: 0. A write is sent once. Global: it applies to every command. |
+| `--register-writes` | `FUNCTIONS` | The functions that the device has to write holding registers: both, single (06 only) or multiple (16 only). Default: the site profile, else both: 06 for one register, 16 for more. Global: it applies to every command. |
 | `--yes` |  | Confirm the change without a question. Needed to change a device when no terminal can ask. Global: it applies to every command. |
 | `--dry-run` |  | Show the requests that would change a device and the values before; send no change. Global: it applies to every command. |
 | `--read-only` |  | Refuse every change, with exit code 5. Also MODBUS_READ_ONLY=1, or read-only: true in the site profile. Global: it applies to every command. |
@@ -566,7 +567,7 @@ Output formats: `table`, `json`, `csv`. JSON schema: `modbus-cli/read/1`.
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
-| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
+| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, uint64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
 | `--order` | `ORDER` | For an address: the word and byte order, abcd, cdab, badc or dcba. Default: abcd. |
 | `--scale` | `FACTOR` | For an address: value = raw * scale + offset. |
 | `--offset` | `NUMBER` | For an address: the offset of the value. |
@@ -642,7 +643,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/scan-units/1`.
 Publish values from programs, files, HTTP, standard input or generators as a Modbus server. It runs until --duration or Ctrl+C. Writes are refused without --allow-write.
 
 ```text
-modbus serve [--help] [--listen=HOST[:PORT]] [--allow-from=ADDRESS] [--allow-write=ADDRESS] [--allow-write-role=ROLE] [--duration=DURATION] [--check] [--watch-config] [--metrics=HOST[:PORT]] [GLOBAL OPTIONS] CONFIG
+modbus serve [--help] [--listen=HOST[:PORT]] [--allow-from=ADDRESS] [--allow-write=ADDRESS] [--allow-write-role=ROLE] [--duration=DURATION] [--check] [--watch-config] [--metrics=HOST[:PORT]] [--metrics-allow-from=ADDRESS] [GLOBAL OPTIONS] CONFIG
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-cli/serve-check/1`.
@@ -662,6 +663,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/serve-check/1`.
 | `--check` |  | Check the file and read each program, file and HTTP source once. No on-write program runs and no server starts. |
 | `--watch-config` |  | Load the file again when it changes. SIGHUP does the same. |
 | `--metrics` | `HOST[:PORT]` | Serve GET /metrics on this address, port 9464 by default. It has no authentication. |
+| `--metrics-allow-from` | `ADDRESS` | A client address or subnet, such as 192.0.2.0/24, that may read the metrics; repeat it, at most 32 times. Needed when --metrics is not a loopback address. This computer may always read them. |
 
 ## `modbus sim`
 
@@ -699,7 +701,7 @@ modbus site [--help] [COMMAND]
 
 ## `modbus site add`
 
-Write a site profile from the global options given with it: the target, --unit, --tls-files, --timeout, --retries and --read-only. The file has mode 0600. A read-only profile is never written over. Add points with 'modbus map import'.
+Write a site profile from the global options given with it: the target, --unit, --tls-files, --timeout, --retries, --register-writes and --read-only. The file has mode 0600. A read-only profile is never written over. Add points with 'modbus map import'.
 
 ```text
 modbus site add [--help] [--force] [GLOBAL OPTIONS] NAME
@@ -902,7 +904,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/skills/1`.
 Read the points of the map, or ranges of addresses, into a snapshot for diff, restore and sim --from. It only reads.
 
 ```text
-modbus snapshot [--help] [--range=TABLE:FIRST-LAST] [--to=FILE] [GLOBAL OPTIONS]
+modbus snapshot [--help] [--range=TABLE:FIRST-LAST] [--file=FILE] [GLOBAL OPTIONS]
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-snapshot/1`.
@@ -911,7 +913,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-snapshot/1`.
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
 | `--range` | `TABLE:FIRST-LAST` | Addresses to read, such as hr:0-99. Without it: the points of the map. |
-| `--to` | `FILE` | Write the snapshot to this file. |
+| `--file`, `--to` | `FILE` | Write the snapshot to this file. --to is the earlier name. |
 
 ## `modbus survey`
 
@@ -1028,7 +1030,7 @@ Output formats: `table`, `jsonl`, `csv`. JSON schema: `modbus-cli/watch/1`.
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
-| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
+| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, uint64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
 | `--order` | `ORDER` | For an address: the word and byte order, abcd, cdab, badc or dcba. Default: abcd. |
 | `--scale` | `FACTOR` | For an address: value = raw * scale + offset. |
 | `--offset` | `NUMBER` | For an address: the offset of the value. |
@@ -1056,7 +1058,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/write/1`.
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
-| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
+| `--type` | `TYPE` | For an address: bool, int16, uint16, int32, uint32, int64, uint64, float32, float64 or string. Default: bool for coils and discrete inputs, else uint16. |
 | `--order` | `ORDER` | For an address: the word and byte order, abcd, cdab, badc or dcba. Default: abcd. |
 | `--scale` | `FACTOR` | For an address: value = raw * scale + offset. |
 | `--offset` | `NUMBER` | For an address: the offset of the value. |

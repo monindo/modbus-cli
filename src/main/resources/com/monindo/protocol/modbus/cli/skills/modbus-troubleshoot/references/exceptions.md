@@ -2,7 +2,7 @@
 
 | Code | Name | What to check |
 |---|---|---|
-| 1 | illegal function | The device does not have this function, or refuses writes from this client. |
+| 1 | illegal function | The device does not have this function, or refuses writes from this client. For a write of registers, it can have only function 06 or only function 16: read its manual, then use `--register-writes`. Another write needs a new approval. |
 | 2 | illegal data address | The address or the count goes past what exists. Try `scan addresses`. |
 | 3 | illegal data value | The value or the count is not accepted. Check the range of the device document. |
 | 4 | server device failure | The device failed to carry out the request. Check the device. |

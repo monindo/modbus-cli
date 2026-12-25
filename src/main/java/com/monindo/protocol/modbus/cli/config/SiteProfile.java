@@ -3,6 +3,7 @@ package com.monindo.protocol.modbus.cli.config;
 import com.monindo.protocol.modbus.cli.CliException;
 import com.monindo.protocol.modbus.cli.ExitCode;
 import com.monindo.protocol.modbus.cli.output.Text;
+import com.monindo.protocol.modbus.client.RegisterWrites;
 import com.monindo.protocol.modbus.points.Point;
 import com.monindo.protocol.modbus.cli.point.PointCsv;
 import java.io.IOException;
@@ -28,13 +29,14 @@ import java.util.regex.Pattern;
  * @param readOnly whether every change is refused
  * @param timeout the time to wait for an answer
  * @param retries the retries of a read
+ * @param registerWrites the functions that the devices have to write holding registers
  * @param points the point map
  * @param agentWrites what an agent may write
  * @param file the file of the profile
  */
 public record SiteProfile(String name, Optional<Target> target, OptionalInt unit, Optional<TlsFiles> tls,
-        boolean readOnly, Optional<Duration> timeout, OptionalInt retries, List<Point> points,
-        List<WriteGrant> agentWrites, String file) {
+        boolean readOnly, Optional<Duration> timeout, OptionalInt retries,
+        Optional<RegisterWrites> registerWrites, List<Point> points, List<WriteGrant> agentWrites, String file) {
 
     /** A valid profile name. */
     public static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
@@ -77,7 +79,7 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
         Map<String, Point> all = new LinkedHashMap<>();
         points.forEach(p -> all.put(p.name(), p));
         more.forEach(p -> all.put(p.name(), p));
-        return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, List.copyOf(all.values()),
+        return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, registerWrites, List.copyOf(all.values()),
                 agentWrites, file);
     }
 
@@ -141,6 +143,8 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
             retries = m.integer("retries", 0, Limits.MAX_RETRIES);
             m.noOtherKeys();
         }
+        Optional<RegisterWrites> registerWrites = root.value("register-writes").map(v -> registerWrites(v.text())
+                .orElseThrow(() -> v.error("register-writes: both, single or multiple")));
         Map<String, Point> points = new LinkedHashMap<>();
         for (Yaml.YamlValue v : root.list("points")) {
             Yaml.YamlMap m = v.map();
@@ -181,8 +185,27 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
             throw root.error("mcp.writable holds at most " + Limits.MAX_GRANTS + " entries");
         }
         root.noOtherKeys();
-        return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, List.copyOf(points.values()),
+        return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, registerWrites, List.copyOf(points.values()),
                 grants, file);
+    }
+
+    /** The value of {@code register-writes}: {@code both}, {@code single} or {@code multiple}; else empty. */
+    public static Optional<RegisterWrites> registerWrites(String text) {
+        return switch (text) {
+            case "both" -> Optional.of(RegisterWrites.BOTH);
+            case "single" -> Optional.of(RegisterWrites.SINGLE_ONLY);
+            case "multiple" -> Optional.of(RegisterWrites.MULTIPLE_ONLY);
+            default -> Optional.empty();
+        };
+    }
+
+    /** The text of {@link #registerWrites(String)} for a value. */
+    public static String text(RegisterWrites functions) {
+        return switch (functions) {
+            case BOTH -> "both";
+            case SINGLE_ONLY -> "single";
+            case MULTIPLE_ONLY -> "multiple";
+        };
     }
 
     /** The {@code certificate}, {@code key}, {@code ca} and {@code verify-hostname} keys of a mapping. */

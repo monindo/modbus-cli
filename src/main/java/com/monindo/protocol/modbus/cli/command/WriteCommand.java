@@ -43,7 +43,8 @@ public final class WriteCommand extends BaseCommand {
         Writes.checkWritable(p);
         int[] items = Writes.encode(p, values);
         List<Change> plan = List.of(Writes.plan(context, p, items, values));
-        SafetyGate.Result result = gate.apply(plan, c -> Writes.send(context.session().client(), c, multiple));
+        Writes.checkFunctions(context, plan, multiple);
+        SafetyGate.Result result = gate.apply(plan, c -> Writes.send(context, c, multiple));
         Changes.report(this, gate, result, plan);
         return ExitCode.SUCCESS.code();
     }

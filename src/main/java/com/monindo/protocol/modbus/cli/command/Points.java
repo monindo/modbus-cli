@@ -6,6 +6,7 @@ import com.monindo.protocol.modbus.cli.ExitCode;
 import com.monindo.protocol.modbus.cli.config.Limits;
 import com.monindo.protocol.modbus.cli.config.SiteProfile;
 import com.monindo.protocol.modbus.cli.output.Text;
+import com.monindo.protocol.modbus.UnitId;
 import com.monindo.protocol.modbus.points.Point;
 import com.monindo.protocol.modbus.cli.point.PointCsv;
 import com.monindo.protocol.modbus.cli.point.References;
@@ -72,6 +73,20 @@ final class Points {
         };
         return b.type(p.type()).length(p.length()).wordOrder(p.wordOrder()).scale(p.scale()).offset(p.offset())
                 .build();
+    }
+
+    /** The same point in the unit that a command asks. */
+    static Point at(Point p, UnitId unit) {
+        Point.Builder b = switch (p.table()) {
+            case COIL -> Point.coil(p.name(), p.address());
+            case DISCRETE_INPUT -> Point.discreteInput(p.name(), p.address());
+            case INPUT_REGISTER -> Point.inputRegister(p.name(), p.address());
+            case HOLDING_REGISTER -> Point.holdingRegister(p.name(), p.address());
+        };
+        b.type(p.type()).length(p.length()).wordOrder(p.wordOrder()).scale(p.scale()).offset(p.offset()).unit(unit);
+        p.bit().ifPresent(b::bit);
+        p.measure().ifPresent(b::measure);
+        return b.build();
     }
 
     private static void put(Map<String, String> fields, String key, String value) {

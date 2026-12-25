@@ -10,6 +10,7 @@ import com.monindo.protocol.modbus.cli.config.Target;
 import com.monindo.protocol.modbus.cli.output.OutputFormat;
 import com.monindo.protocol.modbus.cli.output.Table;
 import com.monindo.protocol.modbus.cli.output.Text;
+import com.monindo.protocol.modbus.cli.tls.HandshakeFailure;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
@@ -102,7 +103,8 @@ public final class DoctorCommand extends BaseCommand {
                         + "check the certificates of both sides";
                 case Target.Framed f -> "check the address and the port of the converter";
             };
-            checks.add(fail("connection", Text.oneLine(e.getMessage()), fix));
+            checks.add(fail("connection", Text.oneLine(e.getMessage()),
+                    HandshakeFailure.of(e).map(HandshakeFailure::fix).orElse(fix)));
             return;
         }
         UnitId unit = context.session().unit(OptionalInt.empty());

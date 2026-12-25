@@ -10,6 +10,7 @@ import com.monindo.protocol.modbus.UnitId;
 import com.monindo.protocol.modbus.WordOrder;
 import com.monindo.protocol.modbus.cli.serve.Publisher;
 import com.monindo.protocol.modbus.cli.serve.ServeConfig;
+import com.monindo.protocol.modbus.cli.serve.ServerAccess;
 import com.monindo.protocol.modbus.client.ModbusClient;
 import com.monindo.protocol.modbus.server.ConnectionPolicy;
 import com.monindo.protocol.modbus.server.ModbusServer;
@@ -259,15 +260,33 @@ class ServeTest {
                     "--metrics", "127.0.0.1:" + freePort(), "--watch-config");
             assertThat(run.code()).as(run.err()).isZero();
             assertThat(run.out()).contains("serving 2 points of unit [3, 4]", "writes refused", "metrics on");
+            assertThat(site.run("serve", file, "--metrics", "192.0.2.1:9464").code()).isEqualTo(ExitCode.USAGE.code());
+            assertThat(site.run("serve", file, "--metrics-allow-from", "192.0.2.1").code())
+                    .isEqualTo(ExitCode.USAGE.code());
             CliRun role = site.run("serve", file, "--allow-write-role", "operator");
             assertThat(role.code()).isEqualTo(ExitCode.USAGE.code());
         }
     }
 
     @Test
+    void theMetricsNameTheirReaders() throws Exception {
+        var readers = ServerAccess.metricsReaders(List.of("192.0.2.0/24", "198.51.100.7"), false);
+        assertThat(readers.accepts(InetAddress.getByName("192.0.2.9"))).isTrue();
+        assertThat(readers.accepts(InetAddress.getByName("198.51.100.7"))).isTrue();
+        assertThat(readers.accepts(InetAddress.getByName("198.51.100.8"))).isFalse();
+        assertThat(ServerAccess.metricsReaders(List.of(), true).accepts(InetAddress.getByName("192.0.2.9"))).isFalse();
+        for (List<String> wrong : List.of(List.<String>of(), List.of("supervisor"), List.of("192.0.2.0/33"),
+                java.util.Collections.nCopies(33, "192.0.2.1"))) {
+            assertThatThrownBy(() -> ServerAccess.metricsReaders(wrong, false)).as(wrong.toString())
+                    .isInstanceOf(CliException.class).hasMessageContaining("--metrics-allow-from");
+        }
+    }
+
+    @Test
     void theMetricsEndpointAnswersOnlyItsPath() throws Exception {
         try (var endpoint = com.monindo.protocol.modbus.cli.serve.MetricsEndpoint.start(
-                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), () -> "modbus_serve_points 1\n");
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), peer -> false,
+                () -> "modbus_serve_points 1\n");
                 var web = java.net.http.HttpClient.newHttpClient()) {
             String base = "http://127.0.0.1:" + endpoint.address().getPort();
             var get = java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/metrics")).build();

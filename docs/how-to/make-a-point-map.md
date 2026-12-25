@@ -12,6 +12,13 @@ from the register table of the device.
    label,1,hr:10,string,8,,,,
    ```
 
+   For one bit of a status register, add the column `bit` with a number from 0 (the lowest bit) to 15:
+
+   ```
+   name,address,bit
+   pump-fault,hr:20,3
+   ```
+
 3. Check the file. Correct each error and read each warning:
 
    ```

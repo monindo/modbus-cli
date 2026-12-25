@@ -1,6 +1,9 @@
 package com.monindo.protocol.modbus.cli;
 
+import com.monindo.protocol.modbus.DiagnosticEvent;
+import com.monindo.protocol.modbus.ModbusConnectionException;
 import com.monindo.protocol.modbus.ModbusException;
+import com.monindo.protocol.modbus.Statistics;
 import com.monindo.protocol.modbus.UnitId;
 import com.monindo.protocol.modbus.cli.config.Dirs;
 import com.monindo.protocol.modbus.cli.config.Durations;
@@ -14,7 +17,9 @@ import com.monindo.protocol.modbus.cli.config.Targets;
 import com.monindo.protocol.modbus.cli.config.Yaml;
 import com.monindo.protocol.modbus.cli.output.Text;
 import com.monindo.protocol.modbus.cli.safety.AuditTrail;
+import com.monindo.protocol.modbus.cli.tls.HandshakeFailure;
 import com.monindo.protocol.modbus.client.ModbusClient;
+import com.monindo.protocol.modbus.client.RegisterWrites;
 import com.monindo.protocol.modbus.serial.SocketSerialChannel;
 import com.monindo.protocol.modbus.serial.UdpSerialChannel;
 import java.io.IOException;
@@ -24,9 +29,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -40,6 +46,8 @@ public final class Session implements AutoCloseable {
     /** The environment variable that turns the read-only lock on. */
     public static final String READ_ONLY_ENV = "MODBUS_READ_ONLY";
 
+    private static final Duration EVENTS_WAIT = Duration.ofMillis(500);
+
     private final Context context;
     private final Dirs dirs;
     private final String id = UUID.randomUUID().toString();
@@ -47,6 +55,8 @@ public final class Session implements AutoCloseable {
     private Target target;
     // The shutdown hook closes the client from its own thread.
     private final AtomicReference<ModbusClient> client = new AtomicReference<>();
+    // The events of that client that were written. The library delivers them on its own thread.
+    private final AtomicLong written = new AtomicLong();
     private AuditTrail audit;
     private Runnable unhook = () -> { };
     private final List<Runnable> stopActions = new CopyOnWriteArrayList<>();
@@ -155,6 +165,19 @@ public final class Session implements AutoCloseable {
         return retries;
     }
 
+    /**
+     * The functions that the device has to write holding registers: {@code --register-writes}, else the profile, else
+     * both.
+     */
+    public RegisterWrites registerWrites() {
+        String text = context.options().registerWrites();
+        if (text == null) {
+            return profile().flatMap(SiteProfile::registerWrites).orElse(RegisterWrites.BOTH);
+        }
+        return SiteProfile.registerWrites(text).orElseThrow(() -> new CliException(ExitCode.USAGE,
+                "--register-writes: both, single or multiple"));
+    }
+
     /** The files of Modbus/TCP Security: {@code --tls-files}, else the profile. */
     public SiteProfile.TlsFiles tlsFiles() {
         String file = context.options().tlsFiles();
@@ -203,12 +226,38 @@ public final class Session implements AutoCloseable {
     public ModbusClient client() {
         ModbusClient c = client.get();
         if (c == null) {
-            c = builder().build();
+            c = builder().listener(this::report).build();
             client.set(c);
             unhook = context.host().onShutdown("modbus-stop", this::stop);
-            await(c.connect());
+            connect(c);
         }
         return c;
+    }
+
+    private void report(DiagnosticEvent event) {
+        context.libraryEvent(event);
+        written.incrementAndGet();
+    }
+
+    /**
+     * Connects a client. A failed TLS handshake gives its reason in the message.
+     *
+     * @param client a client that is not connected
+     * @throws ModbusException the failure of the connection
+     */
+    public static void connect(ModbusClient client) {
+        try {
+            await(client.connect());
+        } catch (ModbusConnectionException e) {
+            Optional<HandshakeFailure> tls = HandshakeFailure.of(e);
+            if (tls.isEmpty()) {
+                throw e;
+            }
+            ModbusConnectionException explained = new ModbusConnectionException(e.getMessage() + ": "
+                    + tls.get().reason());
+            explained.initCause(e.getCause());
+            throw explained;
+        }
     }
 
     /**
@@ -220,14 +269,7 @@ public final class Session implements AutoCloseable {
      * @throws ModbusException the failure of the request
      */
     public static <T> T await(CompletionStage<T> stage) {
-        try {
-            return stage.toCompletableFuture().join();
-        } catch (CompletionException e) {
-            if (e.getCause() instanceof ModbusException m) {
-                throw m;
-            }
-            throw e;
-        }
+        return ModbusClient.await(stage);
     }
 
     /** The audit trail of the state directory. */
@@ -271,6 +313,25 @@ public final class Session implements AutoCloseable {
         ModbusClient c = client.getAndSet(null);
         if (c != null) {
             c.close();
+            awaitEvents(c);
+        }
+    }
+
+    /** Waits until each event of a closed client is written, so that the process does not end before a warning. */
+    private void awaitEvents(ModbusClient c) {
+        long end = System.nanoTime() + EVENTS_WAIT.toNanos();
+        while (System.nanoTime() < end) {
+            Statistics s = c.statistics();
+            long counted = s.events().values().stream().mapToLong(Long::longValue).sum() - s.droppedEvents();
+            if (written.get() >= counted) {
+                return;
+            }
+            try {
+                TimeUnit.MILLISECONDS.sleep(5);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-# Safety
+# Safety rules
 
 A Modbus write can start a pump or open a valve. Modbus itself asks no question and, over TCP and serial lines, knows
 no user. `modbus` adds these protections.

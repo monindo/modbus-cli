@@ -4,7 +4,7 @@
 
     <groupId>com.monindo.protocol</groupId>
     <artifactId>modbus-cli</artifactId>
-    <version>0.1.3</version>
+    <version>0.2.0</version>
     <packaging>jar</packaging>
 
     <name>modbus-cli</name>
@@ -31,7 +31,7 @@
         <connection>scm:git:https://github.com/monindo/modbus-cli.git</connection>
         <developerConnection>scm:git:https://github.com/monindo/modbus-cli.git</developerConnection>
         <url>https://github.com/monindo/modbus-cli</url>
-        <tag>v0.1.3</tag>
+        <tag>v0.2.0</tag>
     </scm>
 
     <properties>
@@ -40,9 +40,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Reproducible builds: fixed entry timestamps in every jar, the self-contained jar included. -->
-        <project.build.outputTimestamp>2026-12-22T15:00:01Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-25T11:07:25Z</project.build.outputTimestamp>
 
-        <!-- Knowledge base read by the build checks (internal/knowledge-base-consumption.md). -->
+        <!-- Knowledge base read by the build checks (internal/modbus/knowledge-base-consumption.md). -->
         <modbus.kb.dir>${project.basedir}/../modbus-specs/knowledge-base</modbus.kb.dir>
         <modbus.kb.optional>false</modbus.kb.optional>
         <!-- A command that starts the CLI (for example "java -jar target/modbus-cli-X.Y.Z-all.jar" or "target/modbus"):
@@ -50,11 +50,11 @@
         <modbus.cli.command />
 
         <!-- The libraries (build order: modbus-common, modbus-client, modbus-server, then this repository). -->
-        <modbus-common.version>0.1.3</modbus-common.version>
-        <modbus-client.version>0.1.3</modbus-client.version>
-        <modbus-server.version>0.1.3</modbus-server.version>
-        <modbus-serial.version>0.1.3</modbus-serial.version>
-        <!-- Runtime dependencies . -->
+        <modbus-common.version>0.2.0</modbus-common.version>
+        <modbus-client.version>0.2.0</modbus-client.version>
+        <modbus-server.version>0.2.0</modbus-server.version>
+        <modbus-serial.version>0.2.0</modbus-serial.version>
+        <!-- Runtime dependencies. -->
         <picocli.version>4.7.7</picocli.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
         <!-- Test dependencies (test scope only). -->
@@ -89,7 +89,7 @@
     </properties>
 
     <dependencies>
-        <!-- The approved compile dependencies; the enforcer below fails the build on any other . -->
+        <!-- The approved compile dependencies; the enforcer below fails the build on any other. -->
         <dependency>
             <groupId>com.monindo.protocol</groupId>
             <artifactId>modbus-client</artifactId>
@@ -111,7 +111,7 @@
             <artifactId>picocli</artifactId>
             <version>${picocli.version}</version>
         </dependency>
-        <!-- Site profiles, points files and the Modbus/SC file: YAML 1.2, safe loading only . -->
+        <!-- Site profiles, points files and the TLS files: YAML 1.2, safe loading only. -->
         <dependency>
             <groupId>org.snakeyaml</groupId>
             <artifactId>snakeyaml-engine</artifactId>
@@ -230,7 +230,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>${maven-compiler-plugin.version}</version>
                 <configuration>
-                    <!-- No annotation processor: the CLI is a Java program, with no native image . -->
+                    <!-- No annotation processor: the CLI is a Java program, with no native image. -->
                     <proc>none</proc>
                 </configuration>
                 <executions>
@@ -379,7 +379,7 @@
                 </configuration>
             </plugin>
 
-            <!-- The self-contained jar : modbus-cli-X.Y.Z-all.jar, for "java -jar". It runs on the class path, so
+            <!-- The self-contained jar: modbus-cli-X.Y.Z-all.jar, for "java -jar". It runs on the class path, so
                  it holds no module descriptor. It is reproducible, like the main jar: the release compares both. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -552,7 +552,7 @@
 
     <profiles>
         <!-- Activated by release:perform: attaches the sources jar and the javadoc jar. The module exports no package,
-             so the javadoc jar holds a README, the licence and the notice only; each release has the file . -->
+             so the javadoc jar holds a README, the licence and the notice only; each release has the file. -->
         <profile>
             <id>release</id>
             <build>

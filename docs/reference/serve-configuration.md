@@ -16,7 +16,7 @@
 
 | Key | Meaning |
 |---|---|
-| `name`, `address`, `type`, `length`, `order`, `scale`, `offset`, `measure` | as in a [point map](../guides/make-a-point-map.md) |
+| `name`, `address`, `type`, `length`, `order`, `scale`, `offset`, `measure` | as in a [point map](../how-to/make-a-point-map.md) |
 | `unit` | unit id of this point |
 | one source | `value`, `exec`, `file`, `http`, `stdin`, `wave`, `count` or `toggle` |
 | `writable` | `true` lets an allowed master write a coil or a holding register |
@@ -89,7 +89,10 @@ The time-out of the master must be longer than the time of the `on-write` progra
 ## Metrics
 
 `--metrics 127.0.0.1:9464` serves `GET /metrics` in the Prometheus text format. The names start with
-`modbus_serve_`. The endpoint has no authentication.
+`modbus_serve_`. The endpoint has no authentication and no encryption.
+
+This computer can always read the metrics. An address that is not loopback needs `--metrics-allow-from`. Name each
+client, or its network, such as `192.0.2.30` or `192.0.2.0/24`, at most 32. Every other client gets the status 403.
 
 ## Check
 

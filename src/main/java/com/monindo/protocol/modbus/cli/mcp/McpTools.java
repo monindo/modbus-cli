@@ -31,43 +31,76 @@ public final class McpTools {
         }
     }
 
-    private static final Arg UNIT = new Arg("unit", Kind.INTEGER, "--unit", false, "Unit id, 0 to 255.");
-    private static final Arg UNITS = new Arg("units", Kind.STRING, "--units", false, "Unit ids, such as 1-10,20.");
+    private static final Arg UNIT = new Arg("unit", Kind.INTEGER, "--unit", false,
+            "Unit id, 0 to 255. Give it only to choose another unit: it also replaces the unit of the points of the "
+                    + "map. Without it: the unit of the server options, else of the point, else of the site profile.");
     private static final Arg POINTS = new Arg("points", Kind.LIST, null, false,
-            "Names of the point map, or addresses such as hr:100. Without them, every point of the map.");
+            "Names of the point map, or zero-based addresses such as hr:100 (tables: coil, di, ir, hr). Without them, "
+                    + "every point of the map.");
+
+    private static Arg units(String without) {
+        return new Arg("units", Kind.STRING, "--units", false, "Unit ids, such as 1-10,20. Without it, " + without
+                + ".");
+    }
 
     static final List<Tool> TOOLS = List.of(
-            tool("doctor", "Check the target: connection, unit, first reads.", UNIT),
-            tool("scan units", "Find the units that answer.", UNITS),
-            tool("scan addresses", "Find the addresses that a unit lets a client read.", UNIT,
-                    new Arg("table", Kind.STRING, "--table", false, "coil, di, ir or hr."),
-                    new Arg("from", Kind.INTEGER, "--from", false, "First address."),
-                    new Arg("to", Kind.INTEGER, "--to", false, "Last address.")),
-            tool("identify", "Read the identification of a unit.", UNIT),
-            tool("ping", "Measure the answer time of a unit.", UNIT),
-            tool("read", "Read points.", UNIT, POINTS,
-                    new Arg("type", Kind.STRING, "--type", false, "For an address: int16, float32, ..."),
-                    new Arg("order", Kind.STRING, "--order", false, "abcd, cdab, badc or dcba."),
-                    new Arg("scale", Kind.STRING, "--scale", false, "Factor of the raw value."),
-                    new Arg("count", Kind.INTEGER, "--count", false, "Consecutive values.")),
-            tool("dump", "Read a range of one table.", UNIT,
+            tool("doctor", "Check the settings, the TLS certificates, the connection and one read of the target, and "
+                    + "say how to fix each failure. Use it first when a target does not answer.", UNIT),
+            tool("scan units", "Find the units behind the target: read holding register 0 of each unit id and list the "
+                    + "units that answer. An exception response is an answer too, except 10 and 11 of a gateway. It "
+                    + "sends one request for each unit id, so keep the range small on a site in operation.",
+                    units("1-247")),
+            tool("scan addresses", "Find the addresses that one unit lets a client read. It sends many requests, one "
+                    + "at a time, and stops after 5000. It does not tell what an address means.", UNIT,
+                    new Arg("table", Kind.STRING, "--table", false, "coil, di, ir or hr. Without it, all four."),
+                    new Arg("from", Kind.INTEGER, "--from", false, "First address, zero-based. Default 0."),
+                    new Arg("to", Kind.INTEGER, "--to", false, "Last address, zero-based. Default 999.")),
+            tool("identify", "Read the identification objects of a unit (function 43/14) and, on a serial line, its "
+                    + "server ID (function 17). Many devices have neither.", UNIT),
+            tool("ping", "Time four reads of holding register 0 of a unit. An exception response is also an answer: "
+                    + "the device is there. For lost answers over more reads, use audit_health.", UNIT),
+            tool("read", "Read typed values: points of the map by name, or addresses. Modbus carries no types: for an "
+                    + "address, a wrong type or order gives a wrong number and no error. type, order and scale are for "
+                    + "addresses only; with a name of the map the call fails, because the map gives them. For raw "
+                    + "items of a range, use dump.", UNIT, POINTS,
+                    new Arg("type", Kind.STRING, "--type", false, "bool, int16, uint16, int32, uint32, int64, uint64, "
+                            + "float32, "
+                            + "float64 or string. Default: bool for coil and di, else uint16."),
+                    new Arg("order", Kind.STRING, "--order", false, "Word and byte order: abcd, cdab, badc or dcba. "
+                            + "Default abcd."),
+                    new Arg("scale", Kind.STRING, "--scale", false, "Factor: value = raw * scale."),
+                    new Arg("count", Kind.INTEGER, "--count", false, "Consecutive values of the type, 1 to 2000. "
+                            + "Default 1.")),
+            tool("dump", "Read a range of one table and give the raw items, without types. A block that the device "
+                    + "refuses is reported, and the others are read. For typed values, use read.", UNIT,
                     new Arg("table", Kind.STRING, null, true, "coil, di, ir or hr."),
-                    new Arg("from", Kind.INTEGER, "--from", false, "First address."),
-                    new Arg("count", Kind.INTEGER, "--count", false, "Number of items.")),
-            new Tool("watch", List.of("watch"), "Follow points for some seconds; one value for each change.",
+                    new Arg("from", Kind.INTEGER, "--from", false, "First address, zero-based. Default 0."),
+                    new Arg("count", Kind.INTEGER, "--count", false, "Number of items, 1 to 65536. Default 10.")),
+            new Tool("watch", List.of("watch"), "Poll points once a second for some seconds and give one line for each "
+                    + "change. The call returns when the time is over. For one value, use read.",
                     List.of(UNIT, POINTS, new Arg("seconds", Kind.INTEGER, null, false, "1 to 60, default 10."))),
-            tool("survey", "Find units and their identification.", UNITS,
+            tool("survey", "Find the units behind the target and read their identification, in one call: scan_units "
+                    + "and identify together. With addresses it also scans the readable addresses 0 to 999 of each "
+                    + "unit, which sends many more requests.", units("1-247"),
                     new Arg("addresses", Kind.BOOLEAN, "--addresses", false, "Also scan the readable addresses.")),
-            tool("snapshot", "Read the points of the map, or ranges.",
-                    new Arg("ranges", Kind.LIST, "--range", false, "Ranges such as hr:0-99.")),
-            tool("audit health", "Report lost answers and answer times of units.", UNITS),
-            tool("audit log", "Show the changes that this computer sent.",
-                    new Arg("last", Kind.INTEGER, "--last", false, "The newest N lines.")),
-            tool("probe", "Check how a unit answers each read function.", UNIT));
+            tool("snapshot", "Read the raw items of the points of the map, or of ranges, as one document to compare "
+                    + "later. It writes no file. For typed values, use read.",
+                    new Arg("ranges", Kind.LIST, "--range", false, "Ranges such as hr:0-99. Without them, the points "
+                            + "of the map.")),
+            tool("audit health", "Read one register of each unit 10 times and report lost answers and answer times. "
+                    + "Use it for answers that are lost or slow from time to time.",
+                    units("the units of the point map, else the unit of the target")),
+            tool("audit log", "Show the changes that the modbus command sent from this computer. Changes by other "
+                    + "masters are not in it. It sends nothing to the device.",
+                    new Arg("last", Kind.INTEGER, "--last", false, "The newest N lines. Default 50.")),
+            tool("probe", "Check how a unit answers each read function, as a report for an issue. The report holds no "
+                    + "values and no network addresses.", UNIT));
 
     /** The one tool that changes a device; served only with {@code --allow-write}. */
-    static final Tool WRITE = tool("write", "Write a value to a point of the map that the site profile lets an agent "
-            + "write. Sent once.",
+    static final Tool WRITE = tool("write", "Write a value to a point of the map. This changes real equipment. Only "
+            + "the points that the site profile lists for agents are accepted, inside their limits; any other write is "
+            + "refused, and a refusal is final. The write is sent once and never retried: after a timeout, read the "
+            + "point to know its value.",
             new Arg("point", Kind.STRING, null, true, "Name of the point in the map."),
             new Arg("values", Kind.LIST, null, true, "The value in the units of the point; more for consecutive "
                     + "items. on or off for a coil."));

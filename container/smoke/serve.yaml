@@ -1,0 +1,7 @@
+# The configuration of container/smoke.sh. The register is writable here, so only the missing --allow-write of the
+# image can refuse the write of the test.
+points:
+  - name: setpoint
+    address: hr:0
+    writable: true
+    value: 21

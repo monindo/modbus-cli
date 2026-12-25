@@ -24,6 +24,19 @@ Modbus/TCP Security runs Modbus over TLS. Both sides have a certificate.
    modbus --tls 192.0.2.10 --tls-files tls.yaml --unit 1 site add secure
    ```
 
+## When the connection fails
+
+The error and `doctor` say why the TLS handshake failed:
+
+| The error says | What to do |
+|---|---|
+| the certificate of the server is not trusted | Give the authority that signed it in `ca`. |
+| the certificate of the server is for another name | Use a name or address that the certificate holds. |
+| ... has expired, or is not valid yet | Check the clock of this computer, then renew the certificate. |
+| the TLS handshake failed | Read the reason in brackets. Check the certificates of both sides. |
+
+A server can also refuse your certificate. Some servers then close the connection only at the first request.
+
 The default port is 802. `modbus sim` speaks TLS when you give it `--tls-files`.
 
 Protect the key file: only you must be able to read it.

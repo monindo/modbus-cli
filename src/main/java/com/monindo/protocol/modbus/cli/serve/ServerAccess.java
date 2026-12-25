@@ -17,6 +17,8 @@ public final class ServerAccess {
     /** The {@code --allow-write} word for the master of a serial line, which has no address. */
     public static final String LINE = "line";
 
+    private static final int MAX_METRICS_READERS = 32;
+
     private ServerAccess() {
     }
 
@@ -58,6 +60,25 @@ public final class ServerAccess {
                     + "--allow-from 192.168.1.0/24");
         }
         return peer -> list.isEmpty() ? peer.isLoopbackAddress() : list.stream().anyMatch(p -> p.accepts(peer));
+    }
+
+    /**
+     * Who may read the metrics, besides this computer.
+     *
+     * @param allowed addresses or subnets of {@code --metrics-allow-from}
+     * @param loopbackOnly whether the endpoint listens on a loopback address: then no entry is necessary
+     */
+    public static ConnectionPolicy metricsReaders(List<String> allowed, boolean loopbackOnly) {
+        String option = "--metrics-allow-from";
+        if (allowed.size() > MAX_METRICS_READERS) {
+            throw new CliException(ExitCode.USAGE, option + ": at most " + MAX_METRICS_READERS + " addresses");
+        }
+        List<ConnectionPolicy> list = allowed.stream().map(t -> entry(t, option)).toList();
+        if (list.isEmpty() && !loopbackOnly) {
+            throw new CliException(ExitCode.USAGE, "--metrics: an address that is not loopback needs " + option
+                    + ", because the metrics have no authentication");
+        }
+        return peer -> list.stream().anyMatch(p -> p.accepts(peer));
     }
 
     /**

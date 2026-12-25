@@ -45,6 +45,7 @@ record InProcess(List<String> fixed, boolean readOnlyChanges, Function<Confirmer
         add(fixed, "--tls-files", options.tlsFiles());
         add(fixed, "--timeout", options.timeout());
         add(fixed, "--retries", options.retries());
+        add(fixed, "--register-writes", options.registerWrites());
         add(fixed, "--unit", options.unit());
         return fixed;
     }

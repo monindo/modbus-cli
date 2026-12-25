@@ -85,5 +85,5 @@ Each line is a change. Stop the simulator with Ctrl+C.
 
 ## Next
 
-- [Make a point map](../guides/make-a-point-map.md) for your own device.
-- [Safety](../concepts/safety.md) before you write to real equipment.
+- [Make a point map](../how-to/make-a-point-map.md) for your own device.
+- [Safety](../explanation/safety.md) before you write to real equipment.

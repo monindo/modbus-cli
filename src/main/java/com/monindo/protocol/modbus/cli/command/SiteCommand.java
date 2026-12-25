@@ -98,7 +98,7 @@ public final class SiteCommand extends BaseCommand {
 
     /** {@code modbus site add}. */
     @Command(name = "add", description = "Write a site profile from the global options given with it: the target, "
-            + "--unit, --tls-files, --timeout, --retries and --read-only. The file has mode 0600. A read-only profile "
+            + "--unit, --tls-files, --timeout, --retries, --register-writes and --read-only. The file has mode 0600. A read-only profile "
             + "is never written over. Add points with 'modbus map import'.")
     public static final class Add extends BaseCommand {
 
@@ -172,6 +172,9 @@ public final class SiteCommand extends BaseCommand {
                 if (o.retries() != null) {
                     y.append("  retries: ").append(context.session().retries()).append('\n');
                 }
+            }
+            if (o.registerWrites() != null) {
+                y.append("register-writes: ").append(SiteProfile.text(context.session().registerWrites())).append('\n');
             }
             return y.isEmpty() ? "{}\n" : y.toString();
         }
@@ -295,6 +298,7 @@ public final class SiteCommand extends BaseCommand {
             }).orElse(null));
             doc.put("timeout", p.timeout().map(Durations::format).orElse(null));
             doc.put("retries", p.retries().isPresent() ? p.retries().getAsInt() : null);
+            doc.put("registerWrites", p.registerWrites().map(SiteProfile::text).orElse(null));
             doc.put("points", p.points().size());
             doc.put("agentWritable", p.agentWrites().stream().map(SiteProfile.WriteGrant::point).toList());
             if (format == OutputFormat.JSON) {

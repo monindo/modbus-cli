@@ -1,4 +1,4 @@
-# Explore a target in a web browser
+# Explore devices in a browser
 
 1. Start the explorer: `modbus --site plant ui`, or `modbus --tcp 192.0.2.10 ui`.
 2. Open the address that it prints. The address holds the key of the session: do not share it.

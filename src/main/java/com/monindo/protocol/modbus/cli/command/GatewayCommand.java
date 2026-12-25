@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
@@ -57,6 +58,12 @@ public final class GatewayCommand extends BaseCommand {
         @Mixin
         private ServerOptions server;
 
+        /**
+         * One write at a time, so that the trail has their order. Not a monitor: before Java 24, a virtual thread that
+         * waits in one keeps its carrier thread, and the client then has none left to receive the answer.
+         */
+        private final ReentrantLock forwarding = new ReentrantLock();
+
         private boolean auditFailed;
 
         public Run(Context context) {
@@ -85,7 +92,7 @@ public final class GatewayCommand extends BaseCommand {
             }
             Optional<SiteProfile.TlsFiles> tls = Optional.ofNullable(listenTls).map(context.session()::tlsFiles);
             try (ModbusClient client = context.session().builder().autoReconnect(true).build()) {
-                Session.await(client.connect());
+                Session.connect(client);
                 ForwardingModel model = new ForwardingModel(client, this::forward);
                 ServerRun run = ServerRun.tcp(context, model, list, server.listen, server.allowFrom,
                         server.allowWrite, server.allowWriteRole, tls);
@@ -99,7 +106,16 @@ public final class GatewayCommand extends BaseCommand {
             return ExitCode.SUCCESS.code();
         }
 
-        private synchronized void forward(RequestContext request, int address, List<Integer> sent, Runnable send) {
+        private void forward(RequestContext request, int address, List<Integer> sent, Runnable send) {
+            forwarding.lock();
+            try {
+                forwardOne(request, address, sent, send);
+            } finally {
+                forwarding.unlock();
+            }
+        }
+
+        private void forwardOne(RequestContext request, int address, List<Integer> sent, Runnable send) {
             if (auditFailed) {
                 throw new ModbusDataException(ExceptionCode.SERVER_DEVICE_FAILURE);
             }

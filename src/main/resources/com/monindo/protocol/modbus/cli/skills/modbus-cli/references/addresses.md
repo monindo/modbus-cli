@@ -20,7 +20,7 @@ address one lower or one higher, and ask the human which convention the document
 
 ## Types
 
-`bool`, `int16`, `uint16`, `int32`, `uint32`, `int64`, `float32`, `float64`, `string`. A type of more than 16 bits
+`bool`, `int16`, `uint16`, `int32`, `uint32`, `int64`, `uint64`, `float32`, `float64`, `string`. A type of more than 16 bits
 takes several registers.
 
 ## Word order

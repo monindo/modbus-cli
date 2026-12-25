@@ -24,7 +24,8 @@ public final class SnapshotCommand extends BaseCommand {
             + "Without it: the points of the map.")
     private List<String> ranges = new ArrayList<>();
 
-    @Option(names = "--to", paramLabel = "FILE", description = "Write the snapshot to this file.")
+    @Option(names = {"--file", "--to"}, paramLabel = "FILE", description = "Write the snapshot to this file. --to "
+            + "is the earlier name.")
     private String to;
 
     public SnapshotCommand(Context context) {

@@ -73,7 +73,7 @@ public interface Generator {
 
     private static boolean integer(Point p) {
         return switch (p.type()) {
-            case INT16, UINT16, INT32, UINT32, INT64 -> true;
+            case INT16, UINT16, INT32, UINT32, INT64, UINT64 -> true;
             case BOOL, FLOAT32, FLOAT64, STRING -> false;
         };
     }
