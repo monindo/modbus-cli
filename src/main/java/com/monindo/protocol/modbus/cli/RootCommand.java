@@ -98,7 +98,7 @@ public final class RootCommand implements Callable<Integer> {
     private String timeout;
 
     @Option(names = "--retries", paramLabel = "N", scope = ScopeType.INHERIT,
-            description = "The retries of a read, 0 to 10. Default: 0. A write is sent once.")
+            description = "The retries of a read, 0 to 5. Default: 0. A write is sent once.")
     private Integer retries;
 
     @Option(names = "--register-writes", paramLabel = "FUNCTIONS", scope = ScopeType.INHERIT,

@@ -5,7 +5,9 @@ import com.monindo.protocol.modbus.cli.output.Text;
 import com.monindo.protocol.modbus.DiagnosticEvent;
 import java.io.PrintWriter;
 import java.io.Writer;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -88,6 +90,8 @@ public final class Context implements AutoCloseable {
      * libraries do not write their default log.
      */
     public void libraryEvent(DiagnosticEvent e) {
+        progress("event", Map.of("type", e.type().name(), "peer", Text.oneLine(e.peer()), "detail",
+                Text.oneLine(e.detail())));
         String line = e.type() + " " + Text.oneLine(e.peer()) + ": " + Text.oneLine(e.detail());
         switch (e.type()) {
             case CONNECTED, DISCONNECTED, RECONNECTED, RETRY, TIMEOUT -> trace("event " + line);
@@ -101,6 +105,20 @@ public final class Context implements AutoCloseable {
             err.println(line);
             err.flush();
         }
+    }
+
+    /**
+     * Tells how far the command is, for a page that shows it. On the command line it does nothing. Safe from any
+     * thread.
+     *
+     * @param kind what the values are about, such as {@code scan}
+     * @param values the values, for the JSON writer of the CLI
+     */
+    public void progress(String kind, Map<String, Object> values) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("kind", kind);
+        m.putAll(values);
+        host.progress(m);
     }
 
     /** Writes a request and its time on standard error, with {@code --verbose}. */

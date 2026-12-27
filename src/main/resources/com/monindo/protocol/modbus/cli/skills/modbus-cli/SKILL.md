@@ -19,6 +19,7 @@ Obey these rules in every task.
 1. Never send a change to a device without the explicit approval of the human for that change. These commands send
    changes: `write`, `mask-write`, `restore`, `undo`, `checkout`, `file put`, `diag control` and `raw`. An approval of
    one change does not approve the next one. When you run `modbus` in a shell, nothing else stops you.
+   Never run `probe-write`: it changes values several times. Give the command to the human.
 2. Before you ask for approval, run the command with `--dry-run` and show its output. It gives the unit, the
    address, the items before the change and the change.
 3. For a survey or a diagnosis, add `--read-only`. Then the command refuses every change, with exit code 5.
@@ -105,10 +106,10 @@ Take a snapshot before a series of changes. See [references/changes.md](referenc
 | Point maps | `map check`, `map diff`, `map import`, `map export` | skill `modbus-map` |
 | Publish values as a server | `serve` | skill `modbus-serve` |
 | Commission outputs | `checkout` | skill `modbus-commissioning` |
-| Report a fault | `probe` | skill `modbus-report-anomaly` |
+| Check a device, report a fault | `probe`; only the human runs `probe-write` | skill `modbus-report-anomaly` |
 | Diagnostics, FIFO, file records, maker functions | `diag`, `fifo`, `file`, `raw` | [references/functions.md](references/functions.md) |
-| Simulator, gateway, web explorer, TLS, MCP | `sim`, `gateway run`, `ui`, `tls cert`, `mcp` | [references/servers.md](references/servers.md) |
-| Keep a target as a site profile | `site add`, `site use`, `site show`, `site remove` | [references/sites.md](references/sites.md) |
+| Simulator, gateway, page in a browser, TLS, MCP | `sim`, `gateway run`, `ui`, `tls cert`, `mcp` | [references/servers.md](references/servers.md) |
+| Keep a target as a site profile | `site add`, `site set`, `site use`, `site show`, `site remove` | [references/sites.md](references/sites.md) |
 
 `modbus version` shows the versions. `modbus skills list` shows these skills and where they are installed.
 `modbus skills show` prints one. `modbus skills install`, `modbus skills update` and `modbus skills remove` write in

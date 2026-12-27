@@ -39,7 +39,20 @@ Add `--read-only` to `site add`. Then each change is refused. Only an edit of th
 If the device has only function 16 to write registers, add `--register-writes multiple` to `site add`. If it has only
 function 06, add `--register-writes single`. All commands that write registers then use the function of the device.
 
-For a profile that exists, add the line `register-writes: multiple` to its file.
+For a profile that exists, use `site set`:
+
+```
+modbus --register-writes multiple site set plant
+```
+
+## Change the settings later
+
+`site set` changes `--unit`, `--timeout`, `--retries` and `--register-writes`. The points, the comments and the rest of
+the file stay:
+
+```
+modbus --timeout 5s --retries 1 site set plant
+```
 
 ## Edit the file
 

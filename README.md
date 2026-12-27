@@ -15,6 +15,23 @@ converters. It is built on the [modbus-java-client](https://github.com/monindo/m
 
 **Status: in development.** Version 0.x: the commands, their options and their outputs can change before 1.0.
 
+## Help us: check it with your devices
+
+We test `modbus` against third-party software in a lab. We now need results from real devices. If you have a device on a
+test bench, run:
+
+```bash
+modbus --read-only --tcp 192.0.2.10 -u 1 probe
+```
+
+The command writes no value and no configuration, and leaves nothing in the device. Add `--range hr:0-99` to check your own
+registers. It writes a report on your computer and sends it to nobody. The report holds the address, the names and the values
+of the device.
+
+Send the report to **dev@monindo.com**, also when every check passes. If you can, compare ten values with a tool that you
+trust, and tell us the result. [How to check the command with your device](docs/how-to/check-the-command-with-your-device.md)
+gives the steps, also for the write checks.
+
 ## What it does
 
 - **Read** coils, discrete inputs and registers, as numbers or text, with types, word order and scale.
@@ -22,12 +39,16 @@ converters. It is built on the [modbus-java-client](https://github.com/monindo/m
 - **Find:** check a connection, scan unit ids and readable addresses, read the identification of a device.
 - **Change** values safely: a dry run, a confirmation, an audit trail, and a read-only lock.
 - **Follow** values: one line for each change.
-- **Keep and check:** snapshots, restore and undo, a survey of a site, a commissioning checkout with a report.
+- **Keep and check:** snapshots, restore and undo, a survey of a site, a commissioning checkout with a report, and checks of a
+  device on a test bench (`probe`, `probe-write`).
 - **Simulate** devices: a built-in boiler room, your own file, or your point map.
 - **Publish** the values of your scripts, files and HTTP addresses as a Modbus server
   ([how](docs/how-to/publish-values-from-scripts.md)).
 - **Automate:** JSON output with a schema, exit codes, agent skills and an MCP server.
-- **Connect:** a gateway to serial lines, test certificates for Modbus/TCP Security, and a web explorer.
+- **Connect:** a gateway to serial lines, and test certificates for Modbus/TCP Security.
+- **Work in a browser:** the functions of the command in a page of your own computer
+  ([how](docs/how-to/explore-devices-in-a-browser.md)), also
+  [from the menu of your system](docs/how-to/open-the-page-from-the-menu.md).
 
 ## Get it
 
@@ -55,6 +76,46 @@ The upgrade does not change your site profiles. If you gave the agent skills to 
 after the upgrade, in each project that has them. If `modbus` was a shell alias for the jar, remove the alias:
 otherwise your shell still runs the jar.
 
+### Windows
+
+There is no Windows package yet. Use the jar, with a Java runtime from `winget`. You need Windows 10 or 11.
+
+1. In PowerShell, install Java 21:
+
+```powershell
+winget install --id EclipseAdoptium.Temurin.21.JRE --exact
+```
+
+2. Close PowerShell and open it again, so that it finds Java.
+3. Download the latest version, and make the command `modbus`:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\modbus"
+$url = "https://maven.monindo.com/com/monindo/protocol/modbus-cli"
+$version = ([xml](curl.exe -fsSL "$url/maven-metadata.xml")).metadata.versioning.release
+New-Item -ItemType Directory -Force $dir | Out-Null
+curl.exe -fsSLo "$dir\modbus.jar" "$url/$version/modbus-cli-$version-all.jar"
+Set-Content "$dir\modbus.cmd" '@java -jar "%~dp0modbus.jar" %*'
+```
+
+4. Add the folder to your `PATH`, one time only:
+
+```powershell
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+[Environment]::SetEnvironmentVariable('Path', "$path;$dir", 'User')
+```
+
+5. Open a new terminal. The command works in PowerShell and in the Command Prompt:
+
+```powershell
+modbus version
+```
+
+To upgrade, do step 3 again. Your site profiles do not change.
+
+Windows Firewall can ask about Java when you start `modbus sim`, `modbus serve` or `modbus gateway run`. Allow it on the private
+network only if other computers must connect.
+
 ### Other systems, or the jar
 
 You need Java 21 or later. Download the self-contained jar from the Maven repository of Monindo,
@@ -76,7 +137,7 @@ To build it from the sources, see [CONTRIBUTING.md](CONTRIBUTING.md). Then run
 
 ## Quick start
 
-In these examples, `modbus` is the Homebrew command or `java -jar modbus.jar`; for the jar, make it a shell alias.
+In these examples, `modbus` is the command that you installed, or `java -jar modbus.jar`; for the jar, make it a shell alias.
 Start the simulator in one terminal:
 
 ```bash

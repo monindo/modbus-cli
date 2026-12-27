@@ -66,7 +66,8 @@ class MoreTest {
             assertThat(site.device("--verbose", "read", "hr:1").err()).contains("read unit 1");
             assertThat(site.device("--anomaly-reports", "read", "hr:1").code()).isZero();
             assertThat(site.device("--timeout", "x", "read", "hr:1").code()).isEqualTo(2);
-            assertThat(site.device("--retries", "99", "read", "hr:1").code()).isEqualTo(2);
+            assertThat(site.device("--retries", "6", "read", "hr:1").code()).isEqualTo(2);
+            assertThat(site.device("--retries", "5", "read", "hr:1").code()).isZero();
             assertThat(site.run("--tcp", site.address(), "-u", "900", "read", "hr:1").code()).isEqualTo(2);
             assertThat(site.run("--serial", "none", "read", "hr:1").code()).isEqualTo(3);
             assertThat(site.run("--serial", "none", "doctor").code()).isEqualTo(6);

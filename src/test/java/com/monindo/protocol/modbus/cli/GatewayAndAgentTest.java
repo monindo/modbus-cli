@@ -7,14 +7,12 @@ import com.monindo.protocol.modbus.FileRecord;
 import com.monindo.protocol.modbus.FileReference;
 import com.monindo.protocol.modbus.RegisterValues;
 import com.monindo.protocol.modbus.UnitId;
-import com.monindo.protocol.modbus.cli.mcp.McpServer;
+import com.monindo.protocol.modbus.cli.json.JsonReader;
 import com.monindo.protocol.modbus.client.ModbusClient;
 import com.monindo.protocol.modbus.server.ConnectionPolicy;
 import com.monindo.protocol.modbus.server.ModbusServer;
 import com.monindo.protocol.modbus.server.RequestPolicy;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintWriter;
@@ -22,18 +20,12 @@ import java.io.StringWriter;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -44,7 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The gateway, the test certificates, the writes of an agent and the web explorer. */
+/** The gateway, the test certificates, and the writes of an agent. */
 class GatewayAndAgentTest {
 
     @TempDir
@@ -293,6 +285,32 @@ class GatewayAndAgentTest {
     private static final String INITIALIZE = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
             + "{\"capabilities\":{%s}}}";
 
+    /** The tools of an agent are fixed: the page has more operations, and none of them comes here. */
+    @Test
+    void theToolsOfAnAgentAreThoseOfTheRecord() throws Exception {
+        try (TestSite site = TestSite.start(dir)) {
+            profile(site);
+            for (String mode : List.of("read", "write")) {
+                List<String> args = new ArrayList<>(List.of("--site", "plant", "mcp"));
+                if (mode.equals("write")) {
+                    args.add("--allow-write");
+                }
+                try (Agent agent = new Agent(site.host(), args.toArray(String[]::new))) {
+                    agent.ask(INITIALIZE.formatted(""));
+                    String tools = agent.ask("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+                    Path record = Path.of("src/test/resources/mcp-tools-" + mode + ".json");
+                    if (Boolean.getBoolean("modbus.regen")) {
+                        Files.createDirectories(record.getParent());
+                        Files.writeString(record, tools + "\n");
+                    }
+                    // The order of the keys is not fixed.
+                    assertThat(JsonReader.readObject(tools)).usingRecursiveComparison().ignoringCollectionOrder()
+                            .isEqualTo(JsonReader.readObject(Files.readString(record)));
+                }
+            }
+        }
+    }
+
     /** The device has function 16 only: the option of the server and the key of the profile reach the write tool. */
     @Test
     void anAgentWritesWithTheFunctionOfTheDevice() throws Exception {
@@ -393,93 +411,6 @@ class GatewayAndAgentTest {
                 assertThat(agent.ask(write(6, "other", 1, meta))).contains("not in its mcp.writable list");
             }
             assertThat(expect(site, 0, "--site", "plant", "read", "setpoint").out()).contains("\"value\": 20");
-        }
-    }
-
-    @Test
-    void theExplorerAsksBeforeEachChange() throws Exception {
-        try (TestSite site = TestSite.start(dir)) {
-            profile(site);
-            try (Running ui = Running.start(site.host(), "Stop with Ctrl+C", "--site", "plant", "ui");
-                    HttpClient http = HttpClient.newHttpClient()) {
-                URI url = URI.create(ui.out().toString().strip());
-                String base = "http://" + url.getAuthority();
-                assertThat(get(http, base + "/", null).statusCode()).isEqualTo(401);
-                assertThat(get(http, base + "/?token=00", null).statusCode()).isEqualTo(401);
-                HttpResponse<String> login = get(http, url.toString(), null);
-                assertThat(login.statusCode()).isEqualTo(303);
-                String cookie = login.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
-                assertThat(get(http, base + "/", cookie).body()).contains("modbus explorer");
-                assertThat(get(http, base + "/app.js", cookie).statusCode()).isEqualTo(200);
-                assertThat(get(http, base + "/api/info", cookie).body()).contains("\"site\":\"plant\"", "setpoint");
-                assertThat(get(http, base + "/nothing", cookie).statusCode()).isEqualTo(404);
-                assertThat(foreignHost(url.getPort(), cookie)).contains("421");
-
-                assertThat(post(http, base, "/api/call", "http://evil.example", cookie, "{}").statusCode())
-                        .isEqualTo(403);
-                assertThat(post(http, base, "/api/call", base, cookie,
-                        "{\"tool\":\"read\",\"arguments\":{\"points\":[\"setpoint\"]}}").body())
-                        .contains("modbus-cli/read/1");
-                assertThat(post(http, base, "/api/call", base, cookie, "{\"tool\":\"write\"}").statusCode())
-                        .isEqualTo(400);
-                assertThat(post(http, base, "/api/call", base, cookie,
-                        "{\"tool\":\"read\",\"arguments\":{\"file\":\"x\"}}").statusCode()).isEqualTo(400);
-                assertThat(post(http, base, "/api/call", base, cookie, "no").statusCode()).isEqualTo(400);
-                assertThat(post(http, base, "/api/other", base, cookie, "{}").statusCode()).isEqualTo(404);
-                assertThat(post(http, base, "/api/plan", base, cookie, "{\"point\":\"setpoint\"}").statusCode())
-                        .isEqualTo(400);
-
-                String write = "{\"point\":\"setpoint\",\"value\":\"42\",\"unit\":1}";
-                String plan = plan(post(http, base, "/api/plan", base, cookie, write).body());
-                assertThat(post(http, base, "/api/send", base, cookie, plan).body()).contains("\"code\":0");
-                assertThat(post(http, base, "/api/send", base, cookie, plan).statusCode()).isEqualTo(410);
-                String cancelled = plan(post(http, base, "/api/plan", base, cookie, write).body());
-                post(http, base, "/api/cancel", base, cookie, cancelled);
-                assertThat(post(http, base, "/api/send", base, cookie, cancelled).statusCode()).isEqualTo(410);
-                // The value before changes between the plan and the send.
-                String stale = plan(post(http, base, "/api/plan", base, cookie, write).body());
-                expect(site, 0, "--site", "plant", "write", "setpoint", "43", "--yes");
-                assertThat(post(http, base, "/api/send", base, cookie, stale).body()).contains("not sent");
-                // A value that looks like an option stays a value.
-                assertThat(post(http, base, "/api/plan", base, cookie,
-                        "{\"point\":\"setpoint\",\"value\":\"--yes\"}").body()).doesNotContain("\"plan\"");
-            }
-            assertThat(Files.readString(dir.resolve("state/audit.jsonl"))).contains("\"via\":\"ui\"");
-            expect(site, 2, "--site", "plant", "ui", "--listen", "192.0.2.1:8080");
-            expect(site, 2, "--site", "plant", "ui", "--yes");
-            expect(site, 0, "--site", "plant", "ui", "--duration", "1s");
-            assertThat(Optional.of(site.run("ui").code())).contains(2);
-        }
-    }
-
-    private static String plan(String body) {
-        Matcher m = Pattern.compile("\"plan\":\"([0-9a-f]+)\"").matcher(body);
-        assertThat(m.find()).as(body).isTrue();
-        return "{\"plan\":\"" + m.group(1) + "\"}";
-    }
-
-    private static HttpResponse<String> get(HttpClient http, String uri, String cookie) throws Exception {
-        HttpRequest.Builder r = HttpRequest.newBuilder(URI.create(uri));
-        if (cookie != null) {
-            r.header("Cookie", cookie);
-        }
-        return http.send(r.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static HttpResponse<String> post(HttpClient http, String base, String path, String origin, String cookie,
-            String body) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create(base + path)).header("Cookie", cookie)
-                .header("Origin", origin).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    /** The status line of a request with another Host, as after DNS rebinding. */
-    private static String foreignHost(int port, String cookie) throws IOException {
-        try (Socket s = new Socket(InetAddress.getLoopbackAddress(), port)) {
-            s.getOutputStream().write(("GET / HTTP/1.1\r\nHost: evil.example\r\nCookie: " + cookie
-                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            return new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII))
-                    .readLine();
         }
     }
 }

@@ -1,0 +1,99 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "vue",
+      "version": "3.5.48",
+      "purl": "pkg:npm/vue@3.5.48",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/vue/-/vue-3.5.48.tgz"
+        }
+      ],
+      "components": [
+        {
+          "type": "file",
+          "name": "vendor/vue.runtime.global.prod.js",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b93c5446c81308ef57e527a3195987ab739e401ea11ce41217c71665f9c74b7a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vuetify",
+      "version": "4.4.2",
+      "purl": "pkg:npm/vuetify@4.4.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/vuetify/-/vuetify-4.4.2.tgz"
+        }
+      ],
+      "components": [
+        {
+          "type": "file",
+          "name": "vendor/vuetify.min.js",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "6dd738d0cfe96c7e13f0235680fa9fe638ff1df46d54d9a834c13c0139ce6cc5"
+            }
+          ]
+        },
+        {
+          "type": "file",
+          "name": "vendor/vuetify.min.css",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "d2c77e088e66f95fa48a5058e7c42a5745dab2b1dc8c47a47743072a7b4eb321"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "group": "@mdi",
+      "name": "js",
+      "version": "7.4.47",
+      "purl": "pkg:npm/%40mdi/js@7.4.47",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@mdi/js/-/js-7.4.47.tgz"
+        }
+      ]
+    }
+  ]
+}

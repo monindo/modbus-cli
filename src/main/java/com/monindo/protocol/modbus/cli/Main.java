@@ -20,6 +20,7 @@ import com.monindo.protocol.modbus.cli.command.CheckoutCommand;
 import com.monindo.protocol.modbus.cli.command.SurveyCommand;
 import com.monindo.protocol.modbus.cli.command.RawCommand;
 import com.monindo.protocol.modbus.cli.command.ProbeCommand;
+import com.monindo.protocol.modbus.cli.command.ProbeWriteCommand;
 import com.monindo.protocol.modbus.cli.command.FileCommand;
 import com.monindo.protocol.modbus.cli.command.FifoCommand;
 import com.monindo.protocol.modbus.cli.command.DiagCommand;
@@ -37,6 +38,10 @@ import com.monindo.protocol.modbus.cli.command.WriteCommand;
 import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.io.PrintWriter;
+import java.io.Writer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -99,6 +104,26 @@ public final class Main {
         }
     }
 
+    /**
+     * Looks at a run without a command: the profile, the target and the locks that the options give.
+     *
+     * @param <T> what the caller wants to know
+     * @param options the global options
+     * @param host the computer
+     * @param look reads the context; it connects to nothing
+     * @return what {@code look} gave
+     */
+    public static <T> T look(List<String> options, Host host, Function<Context, T> look) {
+        RootCommand root = new RootCommand();
+        PrintWriter none = new PrintWriter(Writer.nullWriter());
+        try (Context context = new Context(none, none, false, root, host)) {
+            List<String> line = new ArrayList<>(options);
+            line.add("version");
+            commandLine(context, root).parseArgs(line.toArray(String[]::new));
+            return look.apply(context);
+        }
+    }
+
     /** The command tree of a context, with its output streams and failure handlers. */
     static CommandLine commandLine(Context context, RootCommand root) {
         CommandLine cl = new CommandLine(root);
@@ -130,6 +155,7 @@ public final class Main {
         cl.addSubcommand(new UndoCommand(context));
         cl.addSubcommand(new SurveyCommand(context));
         cl.addSubcommand(new ProbeCommand(context));
+        cl.addSubcommand(new ProbeWriteCommand(context));
         cl.addSubcommand(new CheckoutCommand(context));
         cl.addSubcommand(new McpCommand(context));
         cl.addSubcommand(new UiCommand(context));
@@ -148,6 +174,7 @@ public final class Main {
                 .addSubcommand(new AuditCommand.Health(context)));
         cl.addSubcommand(new CommandLine(new SiteCommand(context))
                 .addSubcommand(new SiteCommand.Add(context))
+                .addSubcommand(new SiteCommand.Change(context))
                 .addSubcommand(new SiteCommand.ListSites(context))
                 .addSubcommand(new SiteCommand.Show(context))
                 .addSubcommand(new SiteCommand.Use(context))

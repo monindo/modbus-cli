@@ -13,3 +13,5 @@ modbus site list
 `--register-writes` and `--read-only`. It does not replace a profile without `--force`. A read-only profile is never written over or removed:
 only an edit of its file removes the lock. Do not edit the file to remove a lock, and do not add `mcp.writable` entries
 on your own. `modbus site remove NAME` deletes a profile: ask first.
+`modbus --timeout 5s site set NAME` changes `--unit`, `--timeout`, `--retries` or `--register-writes` in a profile and keeps
+the rest of the file.

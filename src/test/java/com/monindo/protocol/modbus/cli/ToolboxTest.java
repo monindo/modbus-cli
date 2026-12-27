@@ -87,10 +87,9 @@ class ToolboxTest {
             assertThat(target(site, 0, "audit", "health", "--units", "1", "--count", "2", "-o", "json").out())
                     .contains("\"answered\": 2");
             CliRun probe = target(site, 0, "probe", "-o", "json");
-            assertThat(probe.out().strip()).doesNotContain("\n", site.address(), "\"value\"")
-                    .contains("\"schema\":\"modbus-probe/1\"", "\"result\":\"exception:2\"");
-            assertThat(target(site, 0, "probe", "--include-values", "-o", "json").out()).contains("\"value\"");
-            assertThat(target(site, 0, "probe", "-o", "table").out()).contains("read-hr-maximum");
+            assertThat(probe.out()).contains(site.address(), "\"schema\": \"modbus-probe/2\"", "\"value\"");
+            assertThat(probe.err()).contains("It holds the address, the names and the values of the device.");
+            target(site, 2, "probe", "--include-values");
 
             // A Modbus TCP server has no serial line functions: each command reports the exception.
             target(site, 4, "diag", "echo");

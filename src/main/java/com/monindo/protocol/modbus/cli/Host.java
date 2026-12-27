@@ -11,7 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * What the CLI takes from the computer it runs on: the environment variables, the home directory, the operating
@@ -32,6 +34,21 @@ public final class Host {
     private final Shutdown shutdown;
     private final Optional<String> requester;
     private final boolean agentGate;
+    private final Extras extras;
+
+    /**
+     * What a host of a job of the page has in addition.
+     *
+     * @param progress gets the progress of the command, as values of the JSON writer
+     * @param line the serial line that the command shares, if any
+     * @param defaultSite whether the default site and {@code MODBUS_SITE} apply when no {@code --site} is given
+     * @param browser opens a local file in the browser of the person; {@code false} if it cannot
+     */
+    private record Extras(Consumer<Map<String, Object>> progress, Optional<Line> line, boolean defaultSite,
+            Predicate<Path> browser) {
+
+        private static final Extras NONE = new Extras(p -> { }, Optional.empty(), true, p -> false);
+    }
 
     /** Where the CLI registers what to do when the process stops on SIGINT or SIGTERM. */
     @FunctionalInterface
@@ -49,7 +66,8 @@ public final class Host {
 
     private Host(Map<String, String> env, Path home, String os, Confirmer confirmer, Function<Target.Serial, SerialChannel> serialPorts, Clock clock,
             boolean shutdownHooks, Path directory, InputStream stdin, Shutdown shutdown, Optional<String> requester,
-            boolean agentGate) {
+            boolean agentGate, Extras extras) {
+        this.extras = extras;
         this.shutdown = shutdown;
         this.requester = Objects.requireNonNull(requester, "requester");
         this.agentGate = agentGate;
@@ -68,7 +86,8 @@ public final class Host {
     public static Host system() {
         return new Host(System.getenv(), Path.of(System.getProperty("user.home", ".")),
                 System.getProperty("os.name", "unknown"), Confirmer.terminal(), port -> JSerialCommChannel.of(port.port(), port.halfDuplex()), Clock.systemUTC(),
-                true, Path.of("").toAbsolutePath(), System.in, Host::runtimeHook, Optional.empty(), false);
+                true, Path.of("").toAbsolutePath(), System.in, Host::runtimeHook, Optional.empty(), false,
+                new Extras(p -> { }, Optional.empty(), true, Browser::open));
     }
 
     /**
@@ -85,7 +104,7 @@ public final class Host {
     public static Host of(Map<String, String> env, Path home, String os, Confirmer confirmer, Function<Target.Serial, SerialChannel> serialPorts,
             Clock clock) {
         return new Host(env, home, os, confirmer, serialPorts, clock, false, Path.of("").toAbsolutePath(),
-                InputStream.nullInputStream(), (name, action) -> () -> { }, Optional.empty(), false);
+                InputStream.nullInputStream(), (name, action) -> () -> { }, Optional.empty(), false, Extras.NONE);
     }
 
     /**
@@ -96,7 +115,7 @@ public final class Host {
      */
     public Host inDirectory(Path dir) {
         return new Host(env, home, os, confirmer, serialPorts, clock, shutdownHooks, dir.toAbsolutePath(), stdin,
-                shutdown, requester, agentGate);
+                shutdown, requester, agentGate, extras);
     }
 
     /**
@@ -106,7 +125,7 @@ public final class Host {
      * @return the host
      */
     public Host withStdin(InputStream in) {
-        return new Host(env, home, os, confirmer, serialPorts, clock, shutdownHooks, directory, in, shutdown, requester, agentGate);
+        return new Host(env, home, os, confirmer, serialPorts, clock, shutdownHooks, directory, in, shutdown, requester, agentGate, extras);
     }
 
     /**
@@ -118,7 +137,7 @@ public final class Host {
      */
     public Host withShutdown(Shutdown registry) {
         return new Host(env, home, os, confirmer, serialPorts, clock, shutdownHooks, directory, stdin,
-                Objects.requireNonNull(registry, "registry"), requester, agentGate);
+                Objects.requireNonNull(registry, "registry"), requester, agentGate, extras);
     }
 
     /**
@@ -129,7 +148,7 @@ public final class Host {
      */
     public Host withoutTerminal() {
         return new Host(env, home, os, question -> Optional.empty(), serialPorts, clock, shutdownHooks, directory,
-                InputStream.nullInputStream(), shutdown, requester, agentGate);
+                InputStream.nullInputStream(), shutdown, requester, agentGate, extras);
     }
 
     /**
@@ -143,7 +162,7 @@ public final class Host {
      */
     public Host forAgent(String via, Confirmer confirmer) {
         return new Host(env, home, os, Objects.requireNonNull(confirmer, "confirmer"), serialPorts, clock, shutdownHooks,
-                directory, stdin, shutdown, Optional.of(via), true);
+                directory, stdin, shutdown, Optional.of(via), true, extras);
     }
 
     /**
@@ -157,7 +176,56 @@ public final class Host {
      */
     public Host forRequester(String via, Confirmer confirmer) {
         return new Host(env, home, os, Objects.requireNonNull(confirmer, "confirmer"), serialPorts, clock, shutdownHooks,
-                directory, stdin, shutdown, Optional.of(via), false);
+                directory, stdin, shutdown, Optional.of(via), false, extras);
+    }
+
+    /**
+     * The host of one job of the page: a person confirms with the given confirmer, the job stops through the given
+     * registry and not with the process, standard input is empty, and SIGHUP is not handled.
+     *
+     * @param confirmer the answers to the confirmation questions
+     * @param registry where the job registers what to do when it is asked to stop
+     * @param dir the directory of the job
+     * @param progress gets the progress of the command
+     * @param line the serial line that the command shares with other jobs, if any
+     * @return the host
+     */
+    public Host forJob(Confirmer confirmer, Shutdown registry, Path dir, Consumer<Map<String, Object>> progress,
+            Optional<Line> line) {
+        return new Host(env, home, os, Objects.requireNonNull(confirmer, "confirmer"), serialPorts, clock, false,
+                dir.toAbsolutePath(), InputStream.nullInputStream(), Objects.requireNonNull(registry, "registry"),
+                Optional.of("ui"), false, new Extras(progress, line, false, extras.browser()));
+    }
+
+    /**
+     * The same host, with another way to open the browser.
+     *
+     * @param browser opens a local file; {@code false} if it cannot
+     * @return the host
+     */
+    public Host withBrowser(Predicate<Path> browser) {
+        return new Host(env, home, os, confirmer, serialPorts, clock, shutdownHooks, directory, stdin, shutdown,
+                requester, agentGate, new Extras(extras.progress(), extras.line(), extras.defaultSite(), browser));
+    }
+
+    /** Opens a local file in the browser of the person; {@code false} if it cannot. */
+    public boolean openBrowser(Path file) {
+        return extras.browser().test(file);
+    }
+
+    /** Gets the progress of the command: nothing happens on the command line. */
+    void progress(Map<String, Object> values) {
+        extras.progress().accept(values);
+    }
+
+    /** The serial line that the command shares with others, if any. */
+    public Optional<Line> line() {
+        return extras.line();
+    }
+
+    /** Whether the default site and {@code MODBUS_SITE} apply when no {@code --site} is given. */
+    boolean defaultSite() {
+        return extras.defaultSite();
     }
 
     /** The agent that sends the requests of this host, such as {@code mcp}, or empty for a person. */

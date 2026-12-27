@@ -31,7 +31,7 @@ modbus [--help] [--version] [GLOBAL OPTIONS] COMMAND
 | `--half-duplex` | `MODE` | With --serial: how an RS-485 adapter switches: automatic, driver or rts. Default: automatic. Global: it applies to every command. |
 | `-u`, `--unit` | `ID` | The unit id (slave address), 0 to 255. 0 on a serial line is a broadcast. Default: the unit of the point or of the site profile, else 255 over TCP and 1 on a serial line. Global: it applies to every command. |
 | `--timeout` | `DURATION` | The time to wait for an answer, 100ms to 60s. Default: 1s. Global: it applies to every command. |
-| `--retries` | `N` | The retries of a read, 0 to 10. Default: 0. A write is sent once. Global: it applies to every command. |
+| `--retries` | `N` | The retries of a read, 0 to 5. Default: 0. A write is sent once. Global: it applies to every command. |
 | `--register-writes` | `FUNCTIONS` | The functions that the device has to write holding registers: both, single (06 only) or multiple (16 only). Default: the site profile, else both: 06 for one register, 16 for more. Global: it applies to every command. |
 | `--yes` |  | Confirm the change without a question. Needed to change a device when no terminal can ask. Global: it applies to every command. |
 | `--dry-run` |  | Show the requests that would change a device and the values before; send no change. Global: it applies to every command. |
@@ -247,10 +247,10 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/doctor/1`.
 Read a range of one table and show the raw items. A block that the device refuses is reported, and the others are read.
 
 ```text
-modbus dump [--help] [--from=ADDRESS] [--count=N] [GLOBAL OPTIONS] TABLE
+modbus dump [--help] [--from=ADDRESS] [--count=N] [--interpret] [GLOBAL OPTIONS] TABLE
 ```
 
-Output formats: `table`, `json`, `csv`. JSON schema: `modbus-cli/dump/1`.
+Output formats: `table`, `json`, `csv`. JSON schema: `modbus-cli/dump/2`.
 
 | Parameter | Description |
 |---|---|
@@ -261,6 +261,7 @@ Output formats: `table`, `json`, `csv`. JSON schema: `modbus-cli/dump/1`.
 | `-h`, `--help` |  | Show the help of this command. |
 | `--from` | `ADDRESS` | The first address, zero-based. Default: 0. Default: `0`. |
 | `--count` | `N` | The number of items, 1 to 65536. Default: 10. Default: `10`. |
+| `--interpret` |  | Also show the registers as integers, floating point numbers and text, in each word order, to find the right type. For hr and ir, at most 1000 registers. |
 
 ## `modbus fifo`
 
@@ -401,7 +402,7 @@ Read a point map and list each problem with its line, and the points that share 
 modbus map check [--help] [GLOBAL OPTIONS] FILE
 ```
 
-Output formats: `table`, `json`. JSON schema: `modbus-cli/map-check/1`.
+Output formats: `table`, `json`. JSON schema: `modbus-cli/map-check/2`.
 
 | Parameter | Description |
 |---|---|
@@ -518,18 +519,38 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/ping/1`.
 
 ## `modbus probe`
 
-Check how one unit answers each read function, and give a report for an issue. It only reads. No values and no network addresses without --include-values.
+Check how the command works with one unit, on a test bench, and write a report to a file: each read function, the points of the map, the diagnostic functions and the identification. It changes no value and no configuration. The report holds the address, the names and the values of the device. The command sends it to nobody.
 
 ```text
-modbus probe [--help] [--include-values] [GLOBAL OPTIONS]
+modbus probe [--help] [--range=TABLE:FIRST-LAST] [--file-record=FILE:RECORD:LENGTH] [--fifo=ADDRESS] [--file=FILE] [GLOBAL OPTIONS]
 ```
 
-Output formats: `table`, `json`. JSON schema: `modbus-probe/1`.
+Output formats: `table`, `json`. JSON schema: `modbus-probe/2`.
 
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
-| `--include-values` |  | Put the items that the device answered into the report. |
+| `--range` | `TABLE:FIRST-LAST` | Also read these addresses, such as hr:0-99. Can be repeated. Some devices clear a counter when it is read. |
+| `--file-record` | `FILE:RECORD:LENGTH` | Check the read of a file record (function 20) there, such as 4:0:2. |
+| `--fifo` | `ADDRESS` | Check the read of a queue (function 24) at this address. |
+| `--file` | `FILE` | The report file. Default: probe-<date>-<id>.json in the working directory. |
+
+## `modbus probe-write`
+
+Check the write functions of one unit, on a test bench only, and write a report to a file. THE VALUES CHANGE: the command writes another value to each target, several times, then puts back the value from before, also after a failure and on Ctrl+C. Without --point and --range, it lists the points of the map that can be written, and sends nothing. The report holds the address, the names and the values of the device. The command sends it to nobody.
+
+```text
+modbus probe-write [--help] [--point=NAME] [--range=TABLE:FIRST-LAST] [--file=FILE] [GLOBAL OPTIONS]
+```
+
+Output formats: `table`, `json`. JSON schema: `modbus-probe-write/1`.
+
+| Option | Value | Description |
+|---|---|---|
+| `-h`, `--help` |  | Show the help of this command. |
+| `--point` | `NAME` | Change this point of the map: a coil or a holding register. Can be repeated. |
+| `--range` | `TABLE:FIRST-LAST` | Change these coils or holding registers, such as hr:10-11. Each register is changed as a value of its own: name a value of several registers with --point. Can be repeated. |
+| `--file` | `FILE` | The report file. Default: probe-write-<date>-<id>.json in the working directory. |
 
 ## `modbus raw`
 
@@ -738,6 +759,24 @@ Delete a site profile. A read-only profile is not deleted: only an edit of its f
 
 ```text
 modbus site remove [--help] [GLOBAL OPTIONS] NAME
+```
+
+Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
+
+| Parameter | Description |
+|---|---|
+| `NAME` | The name of the site. |
+
+| Option | Value | Description |
+|---|---|---|
+| `-h`, `--help` |  | Show the help of this command. |
+
+## `modbus site set`
+
+Change the settings of a site profile from the global options given with it: --unit, --timeout, --retries and --register-writes. The rest of the file stays, with its comments. A read-only profile is not changed.
+
+```text
+modbus site set [--help] [GLOBAL OPTIONS] NAME
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
@@ -970,10 +1009,10 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/tls-cert/1`.
 
 ## `modbus ui`
 
-Explore the target in a web browser on this computer: find units, read points and ranges, and write with a confirmation in the page. Listens on a loopback address only. Runs until Ctrl+C.
+Work with a device in a web browser on this computer: read, watch and write points, find units, check a device, compare, simulate and more. Each change asks for a confirmation in the page. Without a target or a default site, the page asks for the device. Listens on a loopback address only. Runs until Ctrl+C, or until Quit in the page.
 
 ```text
-modbus ui [--help] [--listen=ADDRESS:PORT] [--duration=DURATION] [GLOBAL OPTIONS]
+modbus ui [--help] [--listen=ADDRESS:PORT] [--duration=DURATION] [--open] [--idle=DURATION] [--serve-config=FILE] [GLOBAL OPTIONS]
 ```
 
 Output formats: `table`.
@@ -983,6 +1022,9 @@ Output formats: `table`.
 | `-h`, `--help` |  | Show the help of this command. |
 | `--listen` | `ADDRESS:PORT` | The loopback address and the TCP port of the page. Default: 127.0.0.1 and a free port. Other computers cannot connect. |
 | `--duration` | `DURATION` | Stop after this time, 1s to 30d. |
+| `--open` |  | Also open the page in the default browser of this computer. |
+| `--idle` | `DURATION` | Stop by itself after this time without an open page, 10s to 30d. It never stops while a job runs. Default: no limit. |
+| `--serve-config` | `FILE` | A configuration that the page may run with 'serve', which starts the programs that it names. Can be repeated, at most 16 times. The page can run no other. |
 
 ## `modbus undo`
 

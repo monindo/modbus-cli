@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -99,7 +100,10 @@ public record ServerRun(ModbusServer server, String where) implements AutoClosea
             server.close();
             throw new CliException(ExitCode.INTERNAL, "the server cannot start: " + Text.oneLine(e.getMessage()));
         }
-        return new ServerRun(server, port ? where + server.port() : where);
+        String at = port ? where + server.port() : where;
+        context.progress("listening", Map.of("where", at, "units", units.stream().map(UnitId::value).toList(), "writes",
+                !allowWrite.isEmpty() || !allowWriteRole.isEmpty()));
+        return new ServerRun(server, at);
     }
 
     @Override

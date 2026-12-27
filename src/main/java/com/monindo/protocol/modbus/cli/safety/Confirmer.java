@@ -2,6 +2,7 @@ package com.monindo.protocol.modbus.cli.safety;
 
 import com.monindo.protocol.modbus.cli.Ascii;
 import java.io.Console;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,17 @@ public interface Confirmer {
      * @return {@code true} for yes, {@code false} for any other answer, or empty when no terminal can ask
      */
     Optional<Boolean> ask(String question);
+
+    /**
+     * Asks to confirm a plan. A page shows each change; a terminal asks the question.
+     *
+     * @param plan every change that the command can send, in order
+     * @param question the question, on one line
+     * @return as {@link #ask(String)}
+     */
+    default Optional<Boolean> ask(List<Change> plan, String question) {
+        return ask(question);
+    }
 
     /**
      * Asks for a password, with no echo. The caller clears the array after use.

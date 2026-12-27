@@ -14,6 +14,7 @@ import com.monindo.protocol.modbus.points.Table;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** The scans: which units answer, and which addresses a unit lets a client read. Both send read requests only. */
@@ -45,6 +46,8 @@ final class Scans {
                 break;
             }
             int unit = units.get(i);
+            context.progress("scan", Map.of("done", i, "total", units.size(), "at", "unit " + unit, "found",
+                    found.size()));
             try {
                 Reads.items(context.session().client(), new UnitId(unit), Table.HOLDING_REGISTER, 0, 1);
                 found.add(new Unit(unit, "value"));
@@ -88,6 +91,8 @@ final class Scans {
             }
             requests[0]++;
             int[] block = queue.poll();
+            context.progress("scan", Map.of("done", block[0] - from, "total", to - from + 1, "at", table.label() + ":"
+                    + block[0], "requests", requests[0], "found", ranges.size()));
             Optional<ModbusException> failure = Optional.empty();
             try {
                 Reads.items(context.session().client(), unit, table, block[0], block[1]);

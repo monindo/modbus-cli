@@ -69,6 +69,11 @@ final class Reads {
 
     /** Reads points, in the order given. A gap of {@code maxGap} items between two points is read and ignored. */
     static List<Value> read(Context context, List<Point> points, int maxGap) {
+        return read(context, points, maxGap, new HashSet<>());
+    }
+
+    /** The same, and adds each request that gave a sample to {@code traced}. */
+    static List<Value> read(Context context, List<Point> points, int maxGap, Set<ReadRequest> traced) {
         if (points.isEmpty()) {
             return List.of();
         }
@@ -76,7 +81,6 @@ final class Reads {
         List<Point> named = points.stream().map(p -> Points.at(p, session.unit(References.unit(p)))).toList();
         // A person who asks for a point wants its own answer: each request is tried, also after a time-out.
         ReadPlan plan = ReadPlan.builder(named).maxGap(maxGap).stopWhenSilent(false).splitOn(EVERY_CODE).build();
-        Set<ReadRequest> traced = new HashSet<>();
         List<Sample> samples = Session.await(session.client().unit(named.get(0).unit().orElseThrow()).read(plan,
                 sample -> sample.request().filter(traced::add).ifPresent(r -> context.trace("read unit "
                         + r.unit().value() + " " + sample.point().table().label() + ":" + r.address() + " count "

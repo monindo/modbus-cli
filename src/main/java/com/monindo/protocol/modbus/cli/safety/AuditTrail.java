@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The audit trail: one JSON line for each request that changes a device, in {@code <state dir>/audit.jsonl}, mode
@@ -32,6 +34,9 @@ public final class AuditTrail {
     public static final String SCHEMA = "modbus-cli/audit/1";
     /** The file name. */
     public static final String FILE = "audit.jsonl";
+
+    /** One lock for the process: two jobs of the page must not turn the file at the same time. */
+    private static final ReentrantLock WRITING = new ReentrantLock();
 
     private final Path dir;
     private final String session;
@@ -68,7 +73,7 @@ public final class AuditTrail {
         try {
             SecureFiles.directories(dir);
             if (!Files.exists(file())) {
-                Files.createFile(file(), SecureFiles.fileAttributes(dir));
+                create();
             }
             if (!Files.isWritable(file())) {
                 throw new IOException("the file is not writable");
@@ -94,6 +99,15 @@ public final class AuditTrail {
         line.put("session", session);
         line.putAll(fields);
         byte[] bytes = (Json.write(line, false) + "\n").getBytes(StandardCharsets.UTF_8);
+        WRITING.lock();
+        try {
+            store(bytes);
+        } finally {
+            WRITING.unlock();
+        }
+    }
+
+    private void store(byte[] bytes) throws IOException {
         SecureFiles.directories(dir);
         if (Files.exists(file()) && Files.size(file()) + bytes.length > Limits.AUDIT_BYTES) {
             rotate();
@@ -105,6 +119,14 @@ public final class AuditTrail {
                 ch.write(b);
             }
             ch.force(false);
+        }
+    }
+
+    private void create() throws IOException {
+        try {
+            Files.createFile(file(), SecureFiles.fileAttributes(dir));
+        } catch (FileAlreadyExistsException e) {
+            // Another command made it at the same time.
         }
     }
 

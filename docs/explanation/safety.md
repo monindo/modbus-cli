@@ -17,13 +17,39 @@ A write is sent once. After a timeout, you do not know if the device got it: rea
 
 ## Commands that change
 
-`write`, `mask-write`, `restore`, `undo`, `checkout`, `file put`, `diag control` and `raw` pass the same checks.
+`write`, `mask-write`, `restore`, `undo`, `checkout`, `probe-write`, `file put`, `diag control` and `raw` pass the same checks.
 `raw` sends a function of the device maker: `modbus` cannot know what it changes, and cannot undo it.
 
-## Agents and the web explorer
+## Checks that write
+
+`probe` changes no value. `probe-write` does: it writes another value to each point or range that you name, several
+times. Use it on a test bench only. It passes the checks above, and it has more rules:
+
+- Without `--point` and `--range`, it sends nothing.
+- It leaves out a value that moves by itself, because something else controls it.
+- It puts the value from before back after each check, also after a failure and on Ctrl+C. If the device does not answer,
+  it tries for some seconds.
+- After a write without an answer, it looks again some seconds later: a slow device can do the write after the time limit.
+- It refuses a range that holds registers of a point of several registers.
+- It writes only over a value that it knows. If another program changed the value, `probe-write` leaves it and tells you.
+- It refuses unit 0, which can be a broadcast.
+- An agent cannot run it through `modbus mcp`.
+
+A lost network can leave a changed value. The end of the run and the report name it. If the process is killed, nothing
+names it: `modbus audit log` shows the writes. `modbus undo` can put the value back later. It cannot do that when the device
+rounded or limited the value: write the value from before yourself.
+
+## Agents and the page in a browser
 
 An agent changes nothing, unless `modbus mcp --allow-write` serves it. Then the `mcp.writable` list of the site
-profile limits it. The web explorer listens on this computer only, and asks before each change.
+profile limits it.
+
+The page of `modbus ui` listens on this computer only and needs the key of its session. It can connect to each address
+that you type, as the command can, and to none by itself. It shows each change with the
+values before and after, and sends it only after your answer. Then it reads the device again: if the plan is not the
+same, it sends nothing. A change with a large effect also needs the name of the site. The page runs only the `serve`
+configurations that `--serve-config` names, and it never shows a private key. Every program that runs with your rights
+on this computer can read what you can read, also the key of the session on the terminal.
 
 ## The gateway
 

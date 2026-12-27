@@ -8,7 +8,7 @@ page.
 | Item | Default | Range |
 |---|---|---|
 | `--timeout` (time to wait for an answer) | 1s | 100ms to 60s |
-| `--retries` (reads only; a write is sent once) | 0 | 0 to 10 |
+| `--retries` (reads only; a write is sent once) | 0 | 0 to 5 |
 | points of one `read` or `watch` | 1000 | fixed |
 | items of one `dump` | as given | 1 to 65536 |
 | units of one `scan units` | 1-247 | 0 to 255 |
@@ -27,3 +27,12 @@ page.
 | `serve` `on-write` timeout | 2s | 100ms to 30s |
 | programs and requests of `serve` at the same time | 4 | 1 to 64 |
 | output of a `serve` source, one line of standard input | 64 KiB | fixed |
+| jobs of the page of `ui` at the same time | 8, and 50 that ended | fixed |
+| open pages of one `ui` | 4 | fixed |
+| `ui --idle` (stop without an open page or a job) | no limit | 10s to 30d |
+| last devices that `ui` keeps | 8 | fixed |
+| events of one job of the page | 10000 or 16 MiB; the oldest go | fixed |
+| one uploaded file, all files of the page | 8 MiB, 64 MiB | fixed |
+| recording of one watch of the page | 32 MiB | fixed |
+| time to answer a change in the page, before it means no | 5 minutes | fixed |
+| time of one job of the page, without the servers | 24 hours | fixed |

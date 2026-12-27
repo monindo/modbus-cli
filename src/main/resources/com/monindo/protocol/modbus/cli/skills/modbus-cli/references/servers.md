@@ -1,4 +1,4 @@
-# Simulator, gateway, explorer, TLS and MCP
+# Simulator, gateway, page in a browser, TLS and MCP
 
 The servers run until Ctrl+C or `--duration`. Run them in the background when you must do something else.
 
@@ -27,7 +27,7 @@ modbus --serial /dev/ttyUSB0 --baud 19200 gateway run --listen 0.0.0.0:1502 --un
 It refuses every write without `--allow-write ADDRESS` or `--allow-write-role ROLE`. With `--listen-tls FILE` it
 serves Modbus/TCP Security.
 
-## Web explorer
+## Page in a browser
 
 `modbus ui` shows the target in a browser of this computer, with a confirmation before each write. Do not start it on
 your own. The address that it prints holds the key of the session: it must not be shared.
@@ -49,3 +49,6 @@ the content of a key file.
 started `modbus mcp --allow-write`. It changes only the points of the `mcp.writable` list of the site profile, inside
 their limits. With `--validate-each-write`, the human confirms each write. A refusal is final: do not try another way
 to write, also not in a shell.
+
+No tool runs `probe-write`. The tool `probe` changes no device, but it writes a report file with the address and the values
+of the device: tell the human where it is.

@@ -28,12 +28,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The session of one run: the site profile, the target, the client and the audit trail. Each is made when a command
@@ -46,6 +50,8 @@ public final class Session implements AutoCloseable {
     /** The environment variable that turns the read-only lock on. */
     public static final String READ_ONLY_ENV = "MODBUS_READ_ONLY";
 
+    private static final Pattern ANOMALY_ID = Pattern.compile("\\(report ([0-9a-f]{8})\\)");
+    private static final int MAX_ANOMALY_IDS = 32;
     private static final Duration EVENTS_WAIT = Duration.ofMillis(500);
 
     private final Context context;
@@ -58,9 +64,13 @@ public final class Session implements AutoCloseable {
     // The events of that client that were written. The library delivers them on its own thread.
     private final AtomicLong written = new AtomicLong();
     private AuditTrail audit;
-    private Runnable unhook = () -> { };
+    private volatile Runnable unhook = () -> { };
     private final List<Runnable> stopActions = new CopyOnWriteArrayList<>();
     private volatile boolean stopped;
+    private boolean hooked;
+    private volatile boolean collectAnomalies;
+    // The reports that the events of the client named: "... (report 1a2b3c4d)".
+    private final Set<String> anomalyIds = ConcurrentHashMap.newKeySet();
 
     Session(Context context) {
         this.context = context;
@@ -86,8 +96,10 @@ public final class Session implements AutoCloseable {
     public Optional<SiteProfile> profile() {
         if (profile == null) {
             Profiles profiles = new Profiles(dirs);
-            Optional<String> name = Optional.ofNullable(context.options().site())
-                    .or(() -> context.host().env(SITE_ENV)).or(profiles::defaultSite);
+            Optional<String> name = Optional.ofNullable(context.options().site());
+            if (context.host().defaultSite()) {
+                name = name.or(() -> context.host().env(SITE_ENV)).or(profiles::defaultSite);
+            }
             profile = name.map(profiles::load);
         }
         return profile;
@@ -117,12 +129,15 @@ public final class Session implements AutoCloseable {
     /** The target: the options, else the site profile. */
     public Target target() {
         if (target == null) {
-            target = Targets.of(context.options().targetKeys(), "--")
-                    .or(() -> profile().flatMap(SiteProfile::target))
-                    .orElseThrow(() -> new CliException(ExitCode.USAGE, "no target: give --tcp, --tls, --serial, "
+            target = findTarget().orElseThrow(() -> new CliException(ExitCode.USAGE, "no target: give --tcp, --tls, --serial, "
                             + "--rtu-tcp, --ascii-tcp or --rtu-udp, or a site profile with a target"));
         }
         return target;
+    }
+
+    /** The target, or empty when neither the options nor the site profile name one. */
+    public Optional<Target> findTarget() {
+        return Targets.of(context.options().targetKeys(), "--").or(() -> profile().flatMap(SiteProfile::target));
     }
 
     /** The unit id of a request: {@code --unit}, else the unit of the point, else of the profile, else the default. */
@@ -219,23 +234,69 @@ public final class Session implements AutoCloseable {
             }
         };
         return b.requestTimeout(timeout()).connectTimeout(timeout()).readRetries(retries()).autoReconnect(false)
-                .anomalyReports(context.options().anomalyReports()).listener(context::libraryEvent);
+                .anomalyReports(collectAnomalies || context.options().anomalyReports()).listener(context::libraryEvent);
     }
 
     /** The client of the run, connected. Made at the first call. */
     public ModbusClient client() {
+        Optional<Line> line = context.host().line();
+        if (line.isPresent()) {
+            hook();
+            return line.get().client(() -> builder().build());
+        }
         ModbusClient c = client.get();
         if (c == null) {
+            written.set(0);
             c = builder().listener(this::report).build();
             client.set(c);
-            unhook = context.host().onShutdown("modbus-stop", this::stop);
+            hook();
             connect(c);
         }
         return c;
     }
 
+    /** Registers the stop of the run, once: a client that replaces a lost one can be made while the process stops. */
+    private synchronized void hook() {
+        if (!hooked) {
+            hooked = true;
+            unhook = context.host().onShutdown("modbus-stop", this::stop);
+        }
+    }
+
+    /**
+     * Uses the shared serial line for one turn of a command that runs for a long time: between two turns, another
+     * command can take the line alone. Without a shared line it does nothing.
+     *
+     * @return ends the turn, in the same thread
+     */
+    public Runnable turn() {
+        return context.host().line().map(Line::share).orElse(() -> { });
+    }
+
+    /** Closes a client that lost its connection: the next {@link #client()} opens a new one. */
+    public void dropLostClient() {
+        ModbusClient c = client.get();
+        if (c != null && !c.isConnected()) {
+            closeClient();
+        }
+    }
+
+    /** Turns the anomaly reports of the client on, for a command that puts them in its own report. */
+    public void collectAnomalies() {
+        collectAnomalies = true;
+    }
+
+    /** The identifiers of the anomaly reports that the events of the client named so far. */
+    public Set<String> anomalyIds() {
+        return Set.copyOf(anomalyIds);
+    }
+
     private void report(DiagnosticEvent event) {
         context.libraryEvent(event);
+        Matcher id = ANOMALY_ID.matcher(event.detail());
+        if (id.find() && anomalyIds.size() < MAX_ANOMALY_IDS) {
+            anomalyIds.add(id.group(1));
+        }
         written.incrementAndGet();
     }
 
@@ -288,6 +349,7 @@ public final class Session implements AutoCloseable {
      */
     public Runnable beforeStop(Runnable action) {
         stopActions.add(action);
+        hook();
         return () -> stopActions.remove(action);
     }
 

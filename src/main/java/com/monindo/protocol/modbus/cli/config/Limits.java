@@ -16,7 +16,7 @@ public final class Limits {
     /** The default time to wait for an answer. */
     public static final Duration TIMEOUT = Duration.ofSeconds(1);
     /** The most retries of a read. */
-    public static final int MAX_RETRIES = 10;
+    public static final int MAX_RETRIES = 5;
     /** The default retries of a read. */
     public static final int RETRIES = 0;
     /** The most bytes of a configuration file. */
@@ -61,7 +61,7 @@ public final class Limits {
     /** The limits, in the order of the reference page. */
     public static final List<Row> ROWS = List.of(
             new Row("`--timeout` (time to wait for an answer)", "1s", "100ms to 60s"),
-            new Row("`--retries` (reads only; a write is sent once)", "0", "0 to 10"),
+            new Row("`--retries` (reads only; a write is sent once)", "0", "0 to 5"),
             new Row("points of one `read` or `watch`", "1000", ""),
             new Row("items of one `dump`", "as given", "1 to 65536"),
             new Row("units of one `scan units`", "1-247", "0 to 255"),
@@ -79,7 +79,16 @@ public final class Limits {
             new Row("`serve` `http` timeout", "10s", "100ms to 10m"),
             new Row("`serve` `on-write` timeout", "2s", "100ms to 30s"),
             new Row("programs and requests of `serve` at the same time", "4", "1 to 64"),
-            new Row("output of a `serve` source, one line of standard input", "64 KiB", ""));
+            new Row("output of a `serve` source, one line of standard input", "64 KiB", ""),
+            new Row("jobs of the page of `ui` at the same time", "8, and 50 that ended", ""),
+            new Row("open pages of one `ui`", "4", ""),
+            new Row("`ui --idle` (stop without an open page or a job)", "no limit", "10s to 30d"),
+            new Row("last devices that `ui` keeps", "8", ""),
+            new Row("events of one job of the page", "10000 or 16 MiB; the oldest go", ""),
+            new Row("one uploaded file, all files of the page", "8 MiB, 64 MiB", ""),
+            new Row("recording of one watch of the page", "32 MiB", ""),
+            new Row("time to answer a change in the page, before it means no", "5 minutes", ""),
+            new Row("time of one job of the page, without the servers", "24 hours", ""));
 
     private Limits() {
     }

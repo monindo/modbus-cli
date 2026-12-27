@@ -40,6 +40,10 @@ public final class DumpCommand extends BaseCommand {
             + "Default: ${DEFAULT-VALUE}.")
     private int count;
 
+    @Option(names = "--interpret", description = "Also show the registers as integers, floating point numbers and "
+            + "text, in each word order, to find the right type. For hr and ir, at most 1000 registers.")
+    private boolean interpret;
+
     /** Makes the command. */
     public DumpCommand(Context context) {
         super(context, "dump");
@@ -48,6 +52,11 @@ public final class DumpCommand extends BaseCommand {
     @Override
     public List<OutputFormat> outputs() {
         return List.of(OutputFormat.TABLE, OutputFormat.JSON, OutputFormat.CSV);
+    }
+
+    @Override
+    public String schema() {
+        return "modbus-cli/dump/2";
     }
 
     private static Map<String, Object> error(int[] block, String message) {
@@ -75,6 +84,17 @@ public final class DumpCommand extends BaseCommand {
                 "'" + Text.escape(name) + "' is not a table: coil, di, ir or hr"));
     }
 
+    private static Table interpreted(com.monindo.protocol.modbus.points.Table t, Map<Integer, Integer> items) {
+        Table out = new Table("ADDRESS", "TYPE", "ORDER", "VALUE");
+        for (Map<String, Object> at : Interpretations.of(items)) {
+            for (Object o : (List<?>) at.get("values")) {
+                Map<?, ?> v = (Map<?, ?>) o;
+                out.row(t.label() + ":" + at.get("address"), v.get("type"), v.get("order"), Rows.text(v.get("value")));
+            }
+        }
+        return out;
+    }
+
     @Override
     public Integer call() {
         OutputFormat format = format();
@@ -82,6 +102,10 @@ public final class DumpCommand extends BaseCommand {
         if (from < 0 || count < 1 || count > Limits.MAX_DUMP || (long) from + count > 0x10000) {
             throw new CliException(ExitCode.USAGE, "--from and --count: a range of 1 to 65536 items up to address "
                     + "65535");
+        }
+        if (interpret && (t.bits() || count > Interpretations.MAX || format == OutputFormat.CSV)) {
+            throw new CliException(ExitCode.USAGE, "--interpret is for hr and ir, at most " + Interpretations.MAX
+                    + " registers, with the output table or json");
         }
         UnitId unit = context.session().unit(OptionalInt.empty());
         Map<Integer, Integer> items = new LinkedHashMap<>();
@@ -99,6 +123,7 @@ public final class DumpCommand extends BaseCommand {
                 break;
             }
             int[] block = blocks.poll();
+            context.progress("scan", Map.of("done", block[0] - from, "total", count, "at", t.label() + ":" + block[0]));
             try {
                 int[] read = Reads.items(context.session().client(), unit, t, block[0], block[1]);
                 for (int i = 0; i < read.length; i++) {
@@ -122,6 +147,9 @@ public final class DumpCommand extends BaseCommand {
             Table out = new Table("ADDRESS", "VALUE", "HEX");
             items.forEach((a, v) -> out.row(t.label() + ":" + a, v, t.bits() ? "" : String.format("0x%04X", v)));
             context.print(out.render());
+            if (interpret) {
+                context.print(interpreted(t, items).render());
+            }
         } else if (format == OutputFormat.CSV) {
             StringBuilder sb = new StringBuilder(Csv.line(List.of("table", "address", "value")));
             items.forEach((a, v) -> sb.append(Csv.line(List.of(t.label(), a, v))));
@@ -134,6 +162,9 @@ public final class DumpCommand extends BaseCommand {
             items.forEach((a, v) -> rows.add(List.of(a, v)));
             doc.put("items", rows);
             doc.put("errors", errors);
+            if (interpret) {
+                doc.put("interpreted", Interpretations.of(items));
+            }
             json(doc);
         }
         if (errors.isEmpty()) {

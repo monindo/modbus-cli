@@ -178,7 +178,7 @@ public final class SafetyGate {
         }
         String question = (plan.size() == 1 ? describe(plan.get(0))
                 : plan.size() + " changes, the first: " + describe(plan.get(0))) + ". Send?";
-        Optional<Boolean> answer = context.host().confirmer().ask(question);
+        Optional<Boolean> answer = context.host().confirmer().ask(List.copyOf(plan), question);
         if (answer.isEmpty() && agent) {
             throw new CliException(ExitCode.REFUSED, "refused: nobody confirmed the change. Nothing was sent.");
         }

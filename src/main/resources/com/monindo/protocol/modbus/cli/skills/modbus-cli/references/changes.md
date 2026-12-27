@@ -30,4 +30,7 @@ For a device with only function 06 or only function 16, give `--register-writes 
 `undo` too, or keep it in the site profile. With `single`, they refuse several registers that can be one long value,
 with exit code 2. Tell the human: do not write the registers one by one.
 
+After a `probe-write` that the human ran, a line `NOT PUT BACK` names a value that is still changed. `undo`
+can put it back, but not when the device rounded the value: tell the human which value to write.
+
 `restore` and `undo` change the device. Show the dry run and ask for approval first.

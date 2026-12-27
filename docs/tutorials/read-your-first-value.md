@@ -3,9 +3,13 @@
 In this lesson you start a simulated device, read it, give its registers names, and write a value. You need Java 21
 or later and the self-contained jar of `modbus-cli`. No Modbus device is necessary.
 
+On macOS or Linux, make a short name for the jar:
+
 ```
 alias modbus='java -jar /path/to/modbus-cli-VERSION-all.jar'
 ```
+
+On Windows, install the command as the [README](../../README.md#windows) shows. You then need no alias.
 
 ## 1. Start a simulated device
 

@@ -52,6 +52,7 @@ mcp:
 | `multiple` | 16 only | function 16 | function 16 |
 
 `gateway run` ignores it: it sends the function that its client used. Coils and `mask-write` do not use it.
+`probe-write` ignores it too: it tries functions 06 and 16, and reports the value to give.
 
 With `serial`, the target also takes `mode`, `baud`, `parity`, `data-bits`, `stop-bits` and `half-duplex`. Relative
 paths start at the directory of the profile. The points that `modbus map import` adds are in

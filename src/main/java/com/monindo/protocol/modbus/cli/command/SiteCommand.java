@@ -6,6 +6,8 @@ import com.monindo.protocol.modbus.cli.ExitCode;
 import com.monindo.protocol.modbus.cli.RootCommand;
 import com.monindo.protocol.modbus.cli.config.Dirs;
 import com.monindo.protocol.modbus.cli.config.Durations;
+import com.monindo.protocol.modbus.cli.config.Limits;
+import com.monindo.protocol.modbus.cli.config.ProfileText;
 import com.monindo.protocol.modbus.cli.config.Profiles;
 import com.monindo.protocol.modbus.cli.config.SecureFiles;
 import com.monindo.protocol.modbus.cli.config.SiteProfile;
@@ -22,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -61,7 +64,7 @@ public final class SiteCommand extends BaseCommand {
 
     @Override
     public Integer call() {
-        throw new CliException(ExitCode.USAGE, "modbus site needs a command: add, list, show, use or remove");
+        throw new CliException(ExitCode.USAGE, "modbus site needs a command: add, set, list, show, use or remove");
     }
 
     private static Profiles profiles(Context context) {
@@ -186,6 +189,80 @@ public final class SiteCommand extends BaseCommand {
         /** A JSON string is a YAML string. */
         private static String quote(String value) {
             return Json.write(value, false);
+        }
+    }
+
+    /** {@code modbus site set}. */
+    @Command(name = "set", description = "Change the settings of a site profile from the global options given with it: "
+            + "--unit, --timeout, --retries and --register-writes. The rest of the file stays, with its comments. A "
+            + "read-only profile is not changed.")
+    public static final class Change extends BaseCommand {
+
+        @Parameters(index = "0", paramLabel = "NAME", description = "The name of the site.")
+        private String name;
+
+        /**
+         * Makes the command.
+         *
+         * @param context the run
+         */
+        public Change(Context context) {
+            super(context);
+        }
+
+        @Override
+        public List<OutputFormat> outputs() {
+            return OUTPUTS;
+        }
+
+        @Override
+        public String schema() {
+            return SCHEMA;
+        }
+
+        @Override
+        public Integer call() throws IOException {
+            OutputFormat format = context.format("site set", OUTPUTS);
+            RootCommand o = context.options();
+            if (!o.targetKeys().isEmpty() || o.tlsFiles() != null || o.readOnly()) {
+                throw new CliException(ExitCode.USAGE, "site set changes --unit, --timeout, --retries and "
+                        + "--register-writes only: use 'modbus site add --force' for another target");
+            }
+            if (o.unit() == null && o.timeout() == null && o.retries() == null && o.registerWrites() == null) {
+                throw new CliException(ExitCode.USAGE, "site set needs --unit, --timeout, --retries or "
+                        + "--register-writes");
+            }
+            Profiles profiles = profiles(context);
+            Path file = profiles.file(name);
+            SiteProfile old = profiles.load(name);
+            refuseReadOnly(profiles, name, "a change");
+            SiteProfile wanted = new SiteProfile(name, old.target(),
+                    o.unit() == null ? old.unit() : OptionalInt.of(o.unit()), old.tls(), false,
+                    o.timeout() == null ? old.timeout() : Optional.of(context.session().timeout()),
+                    o.retries() == null ? old.retries() : OptionalInt.of(context.session().retries()),
+                    o.registerWrites() == null ? old.registerWrites() : Optional.of(context.session()
+                            .registerWrites()), old.points(), old.agentWrites(), old.file());
+            String text = SecureFiles.read(file, Limits.MAX_CONFIG_BYTES);
+            if (o.unit() != null) {
+                text = ProfileText.with(text, "unit", String.valueOf(o.unit()));
+            }
+            if (o.timeout() != null || o.retries() != null) {
+                List<String> both = new ArrayList<>();
+                wanted.timeout().ifPresent(t -> both.add("request: " + Durations.format(t)));
+                wanted.retries().ifPresent(r -> both.add("retries: " + r));
+                text = ProfileText.with(text, "timeouts", "{" + String.join(", ", both) + "}");
+            }
+            if (o.registerWrites() != null) {
+                text = ProfileText.with(text, "register-writes", SiteProfile.text(wanted.registerWrites()
+                        .orElseThrow()));
+            }
+            if (!ProfileText.same(wanted, name, text)) {
+                throw new CliException(ExitCode.USAGE, "the form of " + file + " is not one that this command can "
+                        + "change: edit the file. Nothing was changed");
+            }
+            SecureFiles.write(file, text);
+            done(context, format, "set", name, file, "site '" + name + "' changed in " + file);
+            return ExitCode.SUCCESS.code();
         }
     }
 

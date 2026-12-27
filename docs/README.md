@@ -23,10 +23,12 @@ reference for exact names and defaults, and the explanation to understand the de
 | [Keep and restore the values of a device](how-to/snapshot-and-undo.md) | Snapshot, diff, restore, undo |
 | [Survey a site](how-to/survey-a-site.md) | What answers behind a target |
 | [Run a checkout plan](how-to/run-a-checkout-plan.md) | Command, check, write back |
-| [Report a protocol anomaly](how-to/report-a-protocol-anomaly.md) | A probe report for an issue |
+| [Check the command with your device](how-to/check-the-command-with-your-device.md) | `probe`, `probe-write` and the report to send us |
+| [Report a protocol anomaly](how-to/report-a-protocol-anomaly.md) | A line for an issue |
 | [Connect an AI agent with MCP](how-to/connect-an-ai-agent-with-mcp.md) | The MCP server, with or without writes |
 | [Forward clients to a target](how-to/run-a-gateway.md) | A gateway to a serial line |
-| [Explore devices in a browser](how-to/explore-devices-in-a-browser.md) | The web explorer |
+| [Work with a device in a browser](how-to/explore-devices-in-a-browser.md) | The page of `modbus ui` |
+| [Open the page from the menu](how-to/open-the-page-from-the-menu.md) | A menu entry on Windows, macOS and Linux |
 | [Make certificates for a test](how-to/make-test-certificates.md) | An authority, a server, clients with roles |
 | [Install agent skills](how-to/install-agent-skills.md) | Let an AI agent use `modbus` |
 

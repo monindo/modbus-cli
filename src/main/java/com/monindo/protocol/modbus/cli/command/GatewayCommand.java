@@ -146,6 +146,7 @@ public final class GatewayCommand extends BaseCommand {
             line.put("address", address < 0 ? null : address);
             line.put("sent", sent);
             line.put("result", result);
+            context.progress("write", line);
             try {
                 audit.record(line);
             } catch (IOException e) {

@@ -30,6 +30,8 @@ because they can be one long value.
 `undo` uses the same target as the changes. An item that something else changed since stays as it is. `undo` writes
 each item straight back to its value before the session. It does not send the values in between.
 
+A write that got no answer can have changed the device or not. `undo` looks at the value that the device holds to decide.
+
 ## Simulate the device
 
 `modbus sim --from before.json` answers with the values of the snapshot.

@@ -1,5 +1,8 @@
 package com.monindo.protocol.modbus.cli.output;
 
+import com.monindo.protocol.modbus.cli.BuildInfo;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /** A plain HTML report: no script, no outside file, and every text escaped, also the texts of devices. */
@@ -13,9 +16,9 @@ public final class Html {
                 .open("meta", "http-equiv", "Content-Security-Policy", "content",
                         "default-src 'none'; style-src 'unsafe-inline'").close()
                 .element("title", title)
-                .element("style", "body{font-family:sans-serif;margin:2em}table{border-collapse:collapse;"
-                        + "margin-bottom:2em}td,th{border:1px solid #999;padding:4px 8px;text-align:left}")
-                .close().open("body").element("h1", title);
+                .element("style", Brand.get().style()).close().open("body").open("header").open("span", "class", "company")
+                .text(Brand.get().name("company")).close().text(" ").open("span", "class", "tool")
+                .text(Brand.get().name("tool")).close().close().element("h1", title);
     }
 
     public Html heading(String text) {
@@ -43,6 +46,9 @@ public final class Html {
 
     /** Ends the document. Call it once. */
     public String render() {
+        Brand b = Brand.get();
+        m.element("footer", b.name("company") + " " + b.name("tool") + " " + BuildInfo.load().cli() + ", "
+                + Instant.now().truncatedTo(ChronoUnit.SECONDS) + ". " + b.name("licence"));
         return "<!DOCTYPE html>\n" + m.close().close().render();
     }
 }

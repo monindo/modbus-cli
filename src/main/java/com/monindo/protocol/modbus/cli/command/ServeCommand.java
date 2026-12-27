@@ -136,6 +136,8 @@ public final class ServeCommand extends BaseCommand {
             context.println("serving " + config.points().size() + " points of unit " + config.units() + " on "
                     + run.where() + (server.writable() ? "" : ", writes refused"));
             if (endpoint != null) {
+                context.progress("metrics", Map.of("where", endpoint.address().getHostString() + ":"
+                        + endpoint.address().getPort()));
                 context.println("metrics on " + endpoint.address().getHostString() + ":"
                         + endpoint.address().getPort() + "/metrics");
             }

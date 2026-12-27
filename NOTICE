@@ -11,6 +11,13 @@ The self-contained jar (classifier "all") holds these third-party libraries. The
 It also holds jSerialComm (com.fazecast:jSerialComm), Copyright (C) 2012-2024 Fazecast, Inc., used here under its
 Apache License 2.0 option, with its native libraries.
 
+The page of "modbus ui" (src/main/resources/com/monindo/protocol/modbus/cli/ui) holds these third-party files, without
+a change. ui/vendor/components.cdx.json gives their versions, sources and SHA-256 values:
+  Vue (npm: vue), Copyright (c) 2018-present, Yuxi (Evan) You and Vue contributors, MIT License (licenses/Vue-MIT.txt)
+  Vuetify (npm: vuetify), Copyright (c) 2016-now Vuetify, LLC, MIT License (licenses/Vuetify-MIT.txt)
+It also holds icon paths of Material Design Icons (npm: @mdi/js) by Pictogrammers, Apache License 2.0
+(licenses/Apache-2.0.txt).
+
 MODBUS is a registered trademark of Schneider Electric USA, Inc., used under licence by the Modbus Organization, Inc.
 This project is not affiliated with or endorsed by them. No text of a Modbus standard is reproduced in this
 repository.

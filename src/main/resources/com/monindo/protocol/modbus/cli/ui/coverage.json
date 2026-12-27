@@ -1,0 +1,603 @@
+{
+  "commands": {
+    "audit health": {
+      "view": "connect",
+      "operations": [
+        "audit health"
+      ],
+      "options": {
+        "--units": "units",
+        "--count": "count"
+      }
+    },
+    "audit log": {
+      "view": "changes",
+      "operations": [
+        "audit log"
+      ],
+      "options": {
+        "--session": "session",
+        "--last": "last"
+      }
+    },
+    "checkout": {
+      "view": "checks",
+      "operations": [
+        "checkout"
+      ],
+      "options": {
+        "--report": "report",
+        "--junit": "junit",
+        "PLAN": "plan"
+      }
+    },
+    "completion": {
+      "view": "settings",
+      "operations": [
+        "completion"
+      ],
+      "options": {
+        "SHELL": "shell"
+      }
+    },
+    "describe": {
+      "view": "settings",
+      "operations": [
+        "describe",
+        "describe page"
+      ],
+      "options": {
+        "--page": "page"
+      }
+    },
+    "diag control": {
+      "view": "diagnostics",
+      "operations": [
+        "diag control"
+      ],
+      "options": {
+        "--action": "action"
+      }
+    },
+    "diag counters": {
+      "view": "diagnostics",
+      "operations": [
+        "diag counters"
+      ],
+      "options": {}
+    },
+    "diag echo": {
+      "view": "diagnostics",
+      "operations": [
+        "diag echo"
+      ],
+      "options": {}
+    },
+    "diag status": {
+      "view": "diagnostics",
+      "operations": [
+        "diag status"
+      ],
+      "options": {}
+    },
+    "diff": {
+      "view": "compare",
+      "operations": [
+        "diff"
+      ],
+      "options": {
+        "--live": "live",
+        "SNAPSHOT": "other"
+      }
+    },
+    "doctor": {
+      "view": "device",
+      "operations": [
+        "doctor"
+      ],
+      "options": {}
+    },
+    "dump": {
+      "view": "registers",
+      "operations": [
+        "dump"
+      ],
+      "options": {
+        "--from": "from",
+        "--count": "count",
+        "--interpret": "interpret",
+        "TABLE": "table"
+      }
+    },
+    "fifo": {
+      "view": "registers",
+      "operations": [
+        "fifo"
+      ],
+      "options": {
+        "ADDRESS": "address"
+      }
+    },
+    "file get": {
+      "view": "registers",
+      "operations": [
+        "file get"
+      ],
+      "options": {
+        "FILE": "file",
+        "RECORD": "record",
+        "LENGTH": "length"
+      }
+    },
+    "file put": {
+      "view": "registers",
+      "operations": [
+        "file put"
+      ],
+      "options": {
+        "FILE": "file",
+        "RECORD": "record",
+        "VALUE": "values"
+      }
+    },
+    "gateway run": {
+      "view": "servers",
+      "operations": [
+        "gateway run"
+      ],
+      "options": {
+        "--units": "units",
+        "--listen-tls": "listenTls",
+        "--listen": "listen",
+        "--allow-from": "allowFrom",
+        "--allow-write": "allowWrite",
+        "--allow-write-role": "allowWriteRole",
+        "--duration": "duration"
+      }
+    },
+    "identify": {
+      "view": "device",
+      "operations": [
+        "identify"
+      ],
+      "options": {}
+    },
+    "map check": {
+      "view": "map",
+      "operations": [
+        "map check"
+      ],
+      "options": {
+        "FILE": "file"
+      }
+    },
+    "map diff": {
+      "view": "map",
+      "operations": [
+        "map diff"
+      ],
+      "options": {
+        "OLD": "old",
+        "NEW": "new"
+      }
+    },
+    "map export": {
+      "view": "map",
+      "operations": [
+        "map export"
+      ],
+      "options": {
+        "--file": "save"
+      }
+    },
+    "map import": {
+      "view": "map",
+      "operations": [
+        "map import"
+      ],
+      "options": {
+        "FILE": "file"
+      }
+    },
+    "mask-write": {
+      "view": "registers",
+      "operations": [
+        "mask-write"
+      ],
+      "options": {
+        "--and": "and",
+        "--or": "or",
+        "--set": "set",
+        "--clear": "clear",
+        "POINT": "point"
+      }
+    },
+    "ping": {
+      "view": "device",
+      "operations": [
+        "ping"
+      ],
+      "options": {
+        "--count": "count"
+      }
+    },
+    "probe": {
+      "view": "checks",
+      "operations": [
+        "probe"
+      ],
+      "options": {
+        "--range": "ranges",
+        "--file-record": "record",
+        "--fifo": "fifo",
+        "--file": "report"
+      }
+    },
+    "probe-write": {
+      "view": "checks",
+      "operations": [
+        "probe-write plan",
+        "probe-write"
+      ],
+      "options": {
+        "--point": "points",
+        "--range": "ranges",
+        "--file": "report"
+      }
+    },
+    "raw": {
+      "view": "diagnostics",
+      "operations": [
+        "raw"
+      ],
+      "options": {
+        "FUNCTION": "function",
+        "HEX": "data"
+      }
+    },
+    "read": {
+      "view": "points",
+      "operations": [
+        "read"
+      ],
+      "options": {
+        "--type": "type",
+        "--order": "order",
+        "--scale": "scale",
+        "--offset": "offset",
+        "--length": "length",
+        "--count": "count",
+        "POINT": "points"
+      }
+    },
+    "restore": {
+      "view": "compare",
+      "operations": [
+        "restore"
+      ],
+      "options": {
+        "SNAPSHOT": "snapshot"
+      }
+    },
+    "scan addresses": {
+      "view": "registers",
+      "operations": [
+        "scan addresses"
+      ],
+      "options": {
+        "--table": "table",
+        "--from": "from",
+        "--to": "to",
+        "--pause": "pause"
+      }
+    },
+    "scan units": {
+      "view": "connect",
+      "operations": [
+        "scan units"
+      ],
+      "options": {
+        "--units": "units",
+        "--pause": "pause"
+      }
+    },
+    "serve": {
+      "view": "servers",
+      "operations": [
+        "serve check",
+        "serve"
+      ],
+      "options": {
+        "--listen": "listen",
+        "--allow-from": "allowFrom",
+        "--allow-write": "allowWrite",
+        "--allow-write-role": "allowWriteRole",
+        "--duration": "duration",
+        "--check": "operation serve check",
+        "--watch-config": "reload",
+        "--metrics": "metrics",
+        "--metrics-allow-from": "metricsFrom",
+        "CONFIG": "config"
+      }
+    },
+    "sim": {
+      "view": "servers",
+      "operations": [
+        "sim"
+      ],
+      "options": {
+        "--listen": "listen",
+        "--allow-from": "allowFrom",
+        "--allow-write": "allowWrite",
+        "--allow-write-role": "allowWriteRole",
+        "--duration": "duration",
+        "--file": "file",
+        "--map": "map",
+        "--from": "from"
+      }
+    },
+    "site add": {
+      "view": "settings",
+      "operations": [
+        "site add"
+      ],
+      "options": {
+        "--force": "force",
+        "NAME": "site"
+      }
+    },
+    "site list": {
+      "view": "settings",
+      "operations": [
+        "site list"
+      ],
+      "options": {}
+    },
+    "site remove": {
+      "view": "settings",
+      "operations": [
+        "site remove"
+      ],
+      "options": {
+        "NAME": "site"
+      }
+    },
+    "site set": {
+      "view": "settings",
+      "operations": [
+        "site set"
+      ],
+      "options": {
+        "NAME": "site"
+      }
+    },
+    "site show": {
+      "view": "settings",
+      "operations": [
+        "site show"
+      ],
+      "options": {
+        "NAME": "site"
+      }
+    },
+    "site use": {
+      "view": "settings",
+      "operations": [
+        "site use"
+      ],
+      "options": {
+        "NAME": "site"
+      }
+    },
+    "skills install": {
+      "view": "settings",
+      "operations": [
+        "skills install"
+      ],
+      "options": {
+        "--agent": "agent",
+        "--scope": "scope",
+        "--force": "force",
+        "SKILL": "skills"
+      }
+    },
+    "skills list": {
+      "view": "settings",
+      "operations": [
+        "skills list"
+      ],
+      "options": {}
+    },
+    "skills remove": {
+      "view": "settings",
+      "operations": [
+        "skills remove"
+      ],
+      "options": {
+        "--agent": "agent",
+        "--scope": "scope",
+        "--force": "force",
+        "SKILL": "skills"
+      }
+    },
+    "skills show": {
+      "view": "settings",
+      "operations": [
+        "skills show"
+      ],
+      "options": {
+        "SKILL": "skill",
+        "FILE": "file"
+      }
+    },
+    "skills update": {
+      "view": "settings",
+      "operations": [
+        "skills update"
+      ],
+      "options": {
+        "--agent": "agent",
+        "--scope": "scope",
+        "--force": "force",
+        "SKILL": "skills"
+      }
+    },
+    "snapshot": {
+      "view": "compare",
+      "operations": [
+        "snapshot"
+      ],
+      "options": {
+        "--range": "ranges",
+        "--to": "save"
+      }
+    },
+    "survey": {
+      "view": "connect",
+      "operations": [
+        "survey"
+      ],
+      "options": {
+        "--units": "units",
+        "--addresses": "addresses",
+        "--to": "to",
+        "--report": "report"
+      }
+    },
+    "tls cert": {
+      "view": "settings",
+      "operations": [
+        "tls cert"
+      ],
+      "options": {
+        "--server": "server",
+        "--client": "client",
+        "--days": "days",
+        "DIRECTORY": "set"
+      }
+    },
+    "undo": {
+      "view": "changes",
+      "operations": [
+        "undo"
+      ],
+      "options": {
+        "--session": "session"
+      }
+    },
+    "version": {
+      "view": "settings",
+      "operations": [
+        "version"
+      ],
+      "options": {}
+    },
+    "watch": {
+      "view": "watch",
+      "operations": [
+        "watch"
+      ],
+      "options": {
+        "--type": "type",
+        "--order": "order",
+        "--scale": "scale",
+        "--offset": "offset",
+        "--length": "length",
+        "--count": "count",
+        "--poll": "poll",
+        "--duration": "duration",
+        "--changes": "changes",
+        "POINT": "points"
+      }
+    },
+    "write": {
+      "view": "points",
+      "operations": [
+        "write"
+      ],
+      "options": {
+        "--type": "type",
+        "--order": "order",
+        "--scale": "scale",
+        "--offset": "offset",
+        "--length": "length",
+        "--count": "count",
+        "--multiple": "multiple",
+        "POINT": "point",
+        "VALUE": "values"
+      }
+    }
+  },
+  "exceptions": [
+    {
+      "command": "mcp",
+      "reason": "It speaks on standard input and output with an agent, which starts it. Settings shows how to connect one."
+    },
+    {
+      "command": "skills install",
+      "option": "--dir",
+      "reason": "A path of the computer: the page names no path."
+    },
+    {
+      "command": "skills remove",
+      "option": "--dir",
+      "reason": "A path of the computer: the page names no path."
+    },
+    {
+      "command": "skills update",
+      "option": "--dir",
+      "reason": "A path of the computer: the page names no path."
+    },
+    {
+      "command": "ui",
+      "reason": "The page is this command."
+    },
+    {
+      "option": "--dry-run",
+      "reason": "The plan before each change does the same. For skills, a preview is there."
+    },
+    {
+      "option": "--help",
+      "reason": "The command reference is in Settings."
+    },
+    {
+      "option": "--output",
+      "reason": "A view shows the data, and the downloads offer the formats."
+    },
+    {
+      "option": "--quiet",
+      "reason": "The notes belong to the job list, which can be closed."
+    },
+    {
+      "option": "--version",
+      "reason": "The command version has the same content, in Settings."
+    },
+    {
+      "option": "--yes",
+      "reason": "The page always asks."
+    }
+  ],
+  "global": {
+    "--anomaly-reports": "settings: anomalyReports",
+    "--ascii-tcp": "site add: asciiTcp",
+    "--baud": "site add: baud",
+    "--data-bits": "site add: dataBits",
+    "--half-duplex": "site add: halfDuplex",
+    "--mode": "site add: mode",
+    "--parity": "site add: parity",
+    "--read-only": "site add: readOnly",
+    "--register-writes": "settings: registerWrites",
+    "--retries": "settings: retries",
+    "--rtu-tcp": "site add: rtuTcp",
+    "--rtu-udp": "site add: rtuUdp",
+    "--serial": "site add: serial",
+    "--site": "settings: site",
+    "--stop-bits": "site add: stopBits",
+    "--tcp": "site add: tcp",
+    "--timeout": "settings: timeout",
+    "--tls": "site add: tls",
+    "--tls-files": "site add: certificates",
+    "--unit": "settings: unit",
+    "--verbose": "settings: verbose"
+  }
+}

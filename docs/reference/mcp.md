@@ -12,7 +12,8 @@ unit.
 | `watch` | `watch`, 1 to 60 seconds |
 | `audit_health`, `audit_log` | `audit health`, `audit log` |
 
-These tools change no device. No tool takes a target or a file name. The server answers one message at a time. A
+These tools change no device. `probe` writes its report to a file in the directory where the server runs. The report holds
+the address, the point names and the values of the device. No tool takes a target or a file name. The server answers one message at a time. A
 result over 256 KiB is refused.
 
 ## The write tool

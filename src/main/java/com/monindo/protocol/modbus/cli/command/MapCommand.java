@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -80,9 +82,26 @@ public final class MapCommand implements Callable<Integer> {
         @Parameters(paramLabel = "FILE", description = "The CSV file.")
         private String file;
 
+        private static final Pattern LINE = Pattern.compile("line ([0-9]{1,7}): (.*)", Pattern.DOTALL);
+
         /** Makes the command. */
         public Check(Context context) {
             super(context, "map check");
+        }
+
+        @Override
+        public String schema() {
+            return "modbus-cli/map-check/2";
+        }
+
+        /** The line of a problem and what is wrong there; the library starts the text with the line. */
+        private static Map<String, Object> problem(String text) {
+            Matcher m = LINE.matcher(text);
+            boolean found = m.matches();
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("line", found ? Integer.valueOf(m.group(1)) : null);
+            p.put("message", found ? m.group(2) : text);
+            return p;
         }
 
         @Override
@@ -98,7 +117,7 @@ public final class MapCommand implements Callable<Integer> {
             } else {
                 Map<String, Object> doc = document();
                 doc.put("points", r.points().size());
-                doc.put("errors", r.problems());
+                doc.put("errors", r.problems().stream().map(Check::problem).toList());
                 doc.put("warnings", warnings);
                 json(doc);
             }

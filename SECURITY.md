@@ -35,8 +35,9 @@ Examples:
 - A change reaches a device without the confirmation, or in read-only mode.
 - A server of the command (`sim`, `serve`, `gateway run` or `ui`) admits a client or accepts a write that it must
   refuse.
-- The web explorer (`ui`) listens on an address that is not loopback, or answers a request for data or a change
+- The page of `ui` listens on an address that is not loopback, or answers a request for data or a change
   without the key of the session.
+- Text of a device runs as code in the page of `ui`, or the page loads something from another server.
 - Text from a device or a file controls the terminal, or runs in the shell.
 - A change is not in the audit trail.
 - A private key or a password appears in an output, a log or the audit trail.

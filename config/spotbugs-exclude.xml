@@ -24,4 +24,14 @@
         <Bug pattern="COMMAND_INJECTION" />
     </Match>
 
+    <!-- ui with the open option: Browser.open starts the program that opens a file in the default browser. The program and
+         its options are constants for each operating system, and no shell is used. The only variable argument is the path
+         of a file that the command made itself, in its private state directory. No text of a device, of the page or of
+         a person reaches it. -->
+    <Match>
+        <Class name="com.monindo.protocol.modbus.cli.Browser" />
+        <Method name="open" />
+        <Bug pattern="COMMAND_INJECTION" />
+    </Match>
+
 </FindBugsFilter>

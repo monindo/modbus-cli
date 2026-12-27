@@ -4,7 +4,7 @@
 
     <groupId>com.monindo.protocol</groupId>
     <artifactId>modbus-cli</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <packaging>jar</packaging>
 
     <name>modbus-cli</name>
@@ -31,7 +31,7 @@
         <connection>scm:git:https://github.com/monindo/modbus-cli.git</connection>
         <developerConnection>scm:git:https://github.com/monindo/modbus-cli.git</developerConnection>
         <url>https://github.com/monindo/modbus-cli</url>
-        <tag>v0.2.0</tag>
+        <tag>v0.2.1</tag>
     </scm>
 
     <properties>
@@ -40,7 +40,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Reproducible builds: fixed entry timestamps in every jar, the self-contained jar included. -->
-        <project.build.outputTimestamp>2026-12-25T11:07:25Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-27T21:30:49Z</project.build.outputTimestamp>
 
         <!-- Knowledge base read by the build checks (internal/modbus/knowledge-base-consumption.md). -->
         <modbus.kb.dir>${project.basedir}/../modbus-specs/knowledge-base</modbus.kb.dir>
@@ -50,10 +50,10 @@
         <modbus.cli.command />
 
         <!-- The libraries (build order: modbus-common, modbus-client, modbus-server, then this repository). -->
-        <modbus-common.version>0.2.0</modbus-common.version>
-        <modbus-client.version>0.2.0</modbus-client.version>
-        <modbus-server.version>0.2.0</modbus-server.version>
-        <modbus-serial.version>0.2.0</modbus-serial.version>
+        <modbus-common.version>0.2.1</modbus-common.version>
+        <modbus-client.version>0.2.1</modbus-client.version>
+        <modbus-server.version>0.2.1</modbus-server.version>
+        <modbus-serial.version>0.2.1</modbus-serial.version>
         <!-- Runtime dependencies. -->
         <picocli.version>4.7.7</picocli.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
@@ -165,7 +165,7 @@
                     <include>NOTICE</include>
                 </includes>
             </resource>
-            <!-- The licences of the bundled third-party code (NOTICE): picocli and snakeyaml-engine, Apache-2.0. -->
+            <!-- The licences of the bundled third-party code: see NOTICE. -->
             <resource>
                 <directory>${project.basedir}/licenses</directory>
                 <targetPath>META-INF/licenses</targetPath>
@@ -261,6 +261,9 @@
                 <configuration>
                     <!-- Tests run on the class path; ModuleDescriptorTest checks the JPMS descriptor. -->
                     <useModulePath>false</useModulePath>
+                    <!-- Several tests wait for a slow device. Processes, not threads: the log of a process is shared. -->
+                    <forkCount>3</forkCount>
+                    <reuseForks>true</reuseForks>
                     <trimStackTrace>false</trimStackTrace>
                     <systemPropertyVariables>
                         <modbus.kb.dir>${modbus.kb.dir}</modbus.kb.dir>
@@ -667,6 +670,27 @@
                                         <argument>--ignorefile</argument>
                                         <argument>${project.basedir}/.trivyignore</argument>
                                         <argument>${project.build.directory}/bom-test.json</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <!-- The files of the page of ui: Maven does not know them. -->
+                            <execution>
+                                <id>trivy-page</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>trivy</executable>
+                                    <arguments>
+                                        <argument>sbom</argument>
+                                        <argument>--exit-code</argument>
+                                        <argument>1</argument>
+                                        <argument>--severity</argument>
+                                        <argument>HIGH,CRITICAL</argument>
+                                        <argument>--ignorefile</argument>
+                                        <argument>${project.basedir}/.trivyignore</argument>
+                                        <argument>${project.basedir}/src/main/resources/com/monindo/protocol/modbus/cli/ui/vendor/components.cdx.json</argument>
                                     </arguments>
                                 </configuration>
                             </execution>

@@ -78,8 +78,15 @@ public final class WatchCommand extends BaseCommand {
         List<Reads.Value> values;
         while (true) {
             long started = System.nanoTime();
-            values = Reads.read(context, list, Limits.MERGE_GAP);
+            Runnable turn = context.session().turn();
+            try {
+                values = Reads.read(context, list, Limits.MERGE_GAP);
+            } finally {
+                turn.run();
+            }
             Instant now = context.host().clock().instant();
+            context.progress("poll", Map.of("time", now.toString(), "failed",
+                    values.stream().filter(v -> v.failure().isPresent()).count(), "points", values.size()));
             for (int i = 0; i < values.size(); i++) {
                 Reads.Value v = values.get(i);
                 String state = v.failure().map(e -> "error " + e.getMessage())

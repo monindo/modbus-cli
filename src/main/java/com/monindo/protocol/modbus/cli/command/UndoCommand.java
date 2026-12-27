@@ -36,8 +36,17 @@ public final class UndoCommand extends BaseCommand {
         super(context, "undo");
     }
 
-    /** One line of the trail that can be undone. */
-    private record Entry(int unit, Table table, int address, List<Integer> before, List<Integer> sent) {
+    /** The results of a write that the device refused and did not do. Any other failure says nothing on that. */
+    private static final Set<String> REFUSED = Set.of("exception:1", "exception:2", "exception:3");
+
+    /**
+     * One line of the trail that can be undone.
+     *
+     * @param sure whether the device confirmed the write; else nobody knows if it did it, or when
+     * @param read whether the items before were read just before the write; a checkout only expects them
+     */
+    private record Entry(int unit, Table table, int address, List<Integer> before, List<Integer> sent, boolean sure,
+            boolean read) {
     }
 
     @Override
@@ -51,12 +60,21 @@ public final class UndoCommand extends BaseCommand {
         Map<String, Integer> back = new HashMap<>();
         Set<String> changedSince = new HashSet<>();
         List<Entry> undone = new ArrayList<>();
+        Set<Entry> arrived = Collections.newSetFromMap(new IdentityHashMap<>());
         int skipped = 0;
         for (int n = entries.size() - 1; n >= 0; n--) {
             Entry e = entries.get(n);
             read(e, now);
+            boolean known = keys(e).stream().noneMatch(changedSince::contains);
+            if (known) {
+                undone.addAll(lateWrites(entries, n, now, back, arrived, changedSince));
+            }
             List<Integer> current = values(e, back, now);
-            if (!current.equals(e.sent()) || keys(e).stream().anyMatch(changedSince::contains)) {
+            if (known && !e.sure() && !current.equals(e.sent()) && current.equals(e.before())) {
+                // The device did not do this write.
+                continue;
+            }
+            if (!known || !current.equals(e.sent())) {
                 context.diagnostic("warning: " + e.table().label() + ":" + e.address() + " of unit " + e.unit()
                         + " changed since (now " + values(e, now, now) + ", sent " + e.sent() + "): left as it is");
                 changedSince.addAll(keys(e));
@@ -77,6 +95,68 @@ public final class UndoCommand extends BaseCommand {
         SafetyGate.Result result = gate.apply(plan, c -> Writes.send(context, c, false));
         Changes.report(this, gate, result, plan);
         return skipped == 0 ? ExitCode.SUCCESS.code() : ExitCode.PARTIAL.code();
+    }
+
+    /**
+     * The earlier writes without an answer that arrived after write {@code n}, if they explain why the device does not
+     * hold what it sent. Then {@code back} gets the items that they replaced. A write arrives once.
+     */
+    private List<Entry> lateWrites(List<Entry> entries, int n, Map<String, Integer> now, Map<String, Integer> back,
+            Set<Entry> arrived, Set<String> changedSince) {
+        Entry e = entries.get(n);
+        Map<String, Integer> replaced = new HashMap<>(back);
+        List<Entry> late = new ArrayList<>();
+        for (int k = n - 1; k >= 0 && !explained(e, values(e, replaced, now)); k--) {
+            Entry o = entries.get(k);
+            if (o.sure() || arrived.contains(o) || Collections.disjoint(keys(o), keys(e))
+                    || !Collections.disjoint(changedSince, keys(o)) || done(entries, k)) {
+                continue;
+            }
+            read(o, now);
+            if (values(o, replaced, now).equals(o.sent())) {
+                replaced.putAll(state(entries, k, n));
+                late.add(o);
+            }
+        }
+        if (late.isEmpty() || !explained(e, values(e, replaced, now))) {
+            return List.of();
+        }
+        back.putAll(replaced);
+        arrived.addAll(late);
+        return late;
+    }
+
+    private static boolean explained(Entry e, List<Integer> current) {
+        return current.equals(e.sent()) || !e.sure() && current.equals(e.before());
+    }
+
+    /** Whether the next write to the same items found that the device had done write {@code k}. */
+    private static boolean done(List<Entry> entries, int k) {
+        Entry o = entries.get(k);
+        for (Entry next : entries.subList(k + 1, entries.size())) {
+            for (int i = 0; next.read() && i < o.sent().size(); i++) {
+                int found = keys(next).indexOf(key(o, i));
+                if (found >= 0 && !o.sent().get(i).equals(o.before().get(i))) {
+                    return next.before().get(found).equals(o.sent().get(i));
+                }
+            }
+        }
+        return false;
+    }
+
+    /** What the items of write {@code k} held after write {@code n}, if write {@code k} was not done yet. */
+    private static Map<String, Integer> state(List<Entry> entries, int k, int n) {
+        Map<String, Integer> state = new HashMap<>();
+        Entry o = entries.get(k);
+        for (int i = 0; i < o.sent().size(); i++) {
+            state.put(key(o, i), o.before().get(i));
+        }
+        for (Entry next : entries.subList(k + 1, n + 1)) {
+            for (int i = 0; i < next.sent().size(); i++) {
+                state.replace(key(next, i), next.sent().get(i));
+            }
+        }
+        return state;
     }
 
     /** Reads the items of a change that are not read yet. */
@@ -135,7 +215,7 @@ public final class UndoCommand extends BaseCommand {
                 .filter(l -> target.equals(l.get("target")) && l.get("table") != null && l.get("before") != null
                         && l.get("sent") != null)
                 // A refused write changed nothing.
-                .filter(l -> "ok".equals(l.get("result")) || "timeout".equals(l.get("result")))
+                .filter(l -> !REFUSED.contains(String.valueOf(l.get("result"))))
                 .filter(l -> session != null ? String.valueOf(l.get("session")).startsWith(session)
                         : !"undo".equals(l.get("command")))
                 .toList();
@@ -149,7 +229,8 @@ public final class UndoCommand extends BaseCommand {
             if (chosen.equals(l.get("session"))) {
                 Table table = References.table(String.valueOf(l.get("table"))).orElseThrow();
                 entries.add(new Entry(number(l.get("unit")), table, number(l.get("address")), numbers(l.get("before")),
-                        numbers(l.get("sent"))));
+                        numbers(l.get("sent")), "ok".equals(l.get("result")),
+                        !"checkout".equals(l.get("command"))));
             }
         }
         return entries;

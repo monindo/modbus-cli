@@ -32,7 +32,7 @@ final class Identity {
             for (int i = 0; i < MAX_REQUESTS; i++) {
                 DeviceIdentification id = Session.await(client.readDeviceIdentification(unit, 2, next));
                 for (DeviceIdentification.DeviceObject o : id.objects()) {
-                    objects.put(o.id() < NAMES.length ? NAMES[o.id()] : "object" + o.id(), text(o.value()));
+                    objects.put(name(o.id()), text(o.value()));
                 }
                 if (!id.moreFollows() || id.nextObjectId() <= next) {
                     break;
@@ -45,6 +45,11 @@ final class Identity {
             }
         }
         return Optional.of(objects);
+    }
+
+    /** The name of an object in the outputs. */
+    static String name(int id) {
+        return id < NAMES.length ? NAMES[id] : "object" + id;
     }
 
     static String text(DataBytes data) {

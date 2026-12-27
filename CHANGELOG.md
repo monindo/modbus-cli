@@ -10,6 +10,45 @@ A version number has three parts, as the libraries. Before 1.0, a new minor or p
 line; the list says so when it does. The JSON schema of an output gets a new number when a field changes its meaning
 or goes away.
 
+## 0.2.1 - 2026-12-27
+
+- Security: `sim` and `serve` on a shared RTU line no longer read the response of another slave as a request. Before, they
+  could take data of that response as a command.
+- Security: the page of `ui` now also refuses reads that another site starts. It shows invisible and direction marks in
+  device texts. It still has a strict content policy, and loads nothing from another server.
+- Security: a report of `probe` now holds the address, the names and the values of the device. The tool sends it to nobody.
+  Do not put it in a public issue.
+- Page: `modbus ui` has a new page to read, watch, write, check, compare and simulate. It shows each change with the values
+  before and after, and sends it after your answer.
+- Page: `ui` starts without a target. The page connects to an address that you type, a saved site or one of the last 8
+  devices.
+- Page: `ui --open` opens the browser. `--idle` stops the tool when no page is open and no job runs. The page has a
+  **Quit** button.
+- Page: the page runs a `serve` configuration only if you name it with `ui --serve-config`.
+- Checks: `probe` also checks the points of the map, the diagnostic functions and the identification. `--range`,
+  `--file-record` and `--fifo` add checks. It changes no value.
+- Checks: `probe-write` writes other values to the points that you name, then puts back the values from before. Use it on a
+  test bench only. Agents cannot run it through `modbus mcp`.
+- Compatibility: `probe` always writes a report file, with the schema `modbus-probe/2`. The option `--include-values` is
+  gone. The exit code is 6 when a check fails or gets no answer.
+- Compatibility: `dump` has the schema `modbus-cli/dump/2`, and `map check` has `modbus-cli/map-check/2`. Each error of
+  `map check` now has a line and a message.
+- Compatibility: `--retries` accepts 0 to 5. Before, the limit was 10. A site profile with a larger number is refused:
+  correct its file.
+- Registers: `dump --interpret` shows the registers as integers, floating point numbers and text, in each word order.
+- Sites: `site set` changes the unit, the timeout, the retries and the register writes of a profile. The rest of the file
+  stays.
+- Correction: `undo` looks at the value in the device to decide if a write without an answer was done. It also takes writes
+  that lost the connection.
+- Correction: `undo` leaves a value that another program wrote again.
+- Correction: the simulator and the other servers of the tool have the corrections of
+  [modbus-server 0.2.1](https://github.com/monindo/modbus-java-server/releases/tag/v0.2.1).
+- Reports: the HTML reports show the version of the tool and the date.
+- Agents: the skills tell an agent never to run `probe-write`. The MCP tool `probe` writes its report in the directory of
+  the server.
+- Documentation: the README tells how to install the tool on Windows with the jar. A new guide adds the page to the menu of
+  Windows, macOS and Linux.
+
 ## 0.2.0 - 2026-12-25
 
 - Security: `serve --metrics` on an address that is not loopback now needs `--metrics-allow-from`. Without it, the command

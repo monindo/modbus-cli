@@ -18,6 +18,26 @@ gives a new number. `modbus describe` gives the schema of each command.
 
 In `read` and `watch`, `raw` holds the registers as numbers, or the bits as 0 and 1.
 
+## Reports of the checks
+
+`probe` and `probe-write` always write a JSON file, schemas `modbus-probe/2` and `modbus-probe-write/1`. `--file` chooses
+its name. The default is `probe-<date>-<id>.json` or `probe-write-<date>-<id>.json` in the working directory.
+If the file of `--file` exists, the command stops with exit code 2.
+
+| Field | Content |
+|---|---|
+| `id`, `time`, `tool`, `java`, `os` | The run and the versions |
+| `transport`, `target`, `unit`, `settings` | The address of the device, and how the command spoke to it |
+| `checks` | For each check: the function, the outcome, the expected and actual answer, the requests, the time and the value |
+| `notRun` | The checks that did not run, with the reason |
+| `identification`, `points`, `ranges` | `probe`: what the device says about itself, and the values read |
+| `targets`, `notRestored` | `probe-write`: the items before and the items written, and what is not back |
+| `anomalies` | The frames that the client refused |
+
+The outcomes are `pass`, `variant`, `fail`, `not-applicable` and `no-answer`:
+[Check the command with your device](../how-to/check-the-command-with-your-device.md) explains them. The exit code is 6
+when a check is `fail` or `no-answer`, or when a value is not back. `probe` gives 3 when the device answers nothing.
+
 ## Exit codes
 
 | Code | Meaning |

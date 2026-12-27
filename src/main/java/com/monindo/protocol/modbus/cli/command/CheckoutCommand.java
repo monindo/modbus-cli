@@ -100,7 +100,7 @@ public final class CheckoutCommand extends BaseCommand {
             boolean stopped = false;
             for (CheckoutPlan.Step s : plan.steps()) {
                 if (stopped || context.session().stopped()) {
-                    outcomes.add(new Outcome(s.name(), "not-run", s.expect().describe(), ""));
+                    end(outcomes, new Outcome(s.name(), "not-run", s.expect().describe(), ""));
                     continue;
                 }
                 Change c = byStep.get(s);
@@ -111,17 +111,17 @@ public final class CheckoutCommand extends BaseCommand {
                         gate.send(c, commands, x -> Writes.send(context, x, false));
                     } catch (com.monindo.protocol.modbus.ModbusExceptionResponse e) {
                         sent.remove(sent.size() - 1);
-                        outcomes.add(new Outcome(s.name(), "fail", s.expect().describe(), e.getMessage()));
+                        end(outcomes, new Outcome(s.name(), "fail", s.expect().describe(), e.getMessage()));
                         continue;
                     } catch (ModbusException e) {
-                        outcomes.add(new Outcome(s.name(), "error", s.expect().describe(), e.getMessage()));
+                        end(outcomes, new Outcome(s.name(), "error", s.expect().describe(), e.getMessage()));
                         stopped = true;
                         continue;
                     }
                 }
                 Outcome o = observe(s, loop);
                 stopped = o == null;
-                outcomes.add(o != null ? o : new Outcome(s.name(), "not-run", s.expect().describe(), ""));
+                end(outcomes, o != null ? o : new Outcome(s.name(), "not-run", s.expect().describe(), ""));
             }
         } finally {
             try {
@@ -139,14 +139,7 @@ public final class CheckoutCommand extends BaseCommand {
         if (format == OutputFormat.JSON) {
             Map<String, Object> doc = document();
             doc.put("passed", passed);
-            doc.put("points", outcomes.stream().map(o -> {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("name", o.name());
-                m.put("status", o.status());
-                m.put("expected", o.expected());
-                m.put("actual", o.actual());
-                return m;
-            }).toList());
+            doc.put("points", outcomes.stream().map(CheckoutCommand::row).toList());
             doc.put("notRestored", notRestored);
             json(doc);
         } else {
@@ -156,6 +149,20 @@ public final class CheckoutCommand extends BaseCommand {
             context.println(summary);
         }
         return passed == outcomes.size() && notRestored.isEmpty() ? ExitCode.SUCCESS.code() : ExitCode.PARTIAL.code();
+    }
+
+    private void end(List<Outcome> outcomes, Outcome o) {
+        outcomes.add(o);
+        context.progress("step", row(o));
+    }
+
+    private static Map<String, Object> row(Outcome o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", o.name());
+        m.put("status", o.status());
+        m.put("expected", o.expected());
+        m.put("actual", o.actual());
+        return m;
     }
 
     /** Reads until the expectation is met or the settle time ends; {@code null} when the run stops. */

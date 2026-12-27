@@ -93,8 +93,10 @@ public final class McpTools {
             tool("audit log", "Show the changes that the modbus command sent from this computer. Changes by other "
                     + "masters are not in it. It sends nothing to the device.",
                     new Arg("last", Kind.INTEGER, "--last", false, "The newest N lines. Default 50.")),
-            tool("probe", "Check how a unit answers each read function, as a report for an issue. The report holds no "
-                    + "values and no network addresses.", UNIT));
+            tool("probe", "Check how the command works with one unit: each read function, and the points of the map. It "
+                    + "changes no value. It writes a report to a file in the directory of this server. The report "
+                    + "holds the address, the point names and the values of the device. It is sent to nobody: a "
+                    + "person decides that.", UNIT));
 
     /** The one tool that changes a device; served only with {@code --allow-write}. */
     static final Tool WRITE = tool("write", "Write a value to a point of the map. This changes real equipment. Only "
