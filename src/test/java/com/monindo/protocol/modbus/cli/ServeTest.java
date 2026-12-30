@@ -223,6 +223,33 @@ class ServeTest {
     }
 
     @Test
+    void aNumberWithAHugeExponentIsAFailureOfItsSource() throws Exception {
+        Files.writeString(dir.resolve("huge"), "{\"a\": 1e999999999}");
+        ServeConfig config = config("""
+                points:
+                  - {name: file, address: "hr:0", file: {path: huge, pointer: /a}}
+                  - {name: fed, address: "hr:1", stdin: true}
+                  - {name: next, address: "hr:2", stdin: true}
+                """);
+        try (Publisher p = new Publisher(config, dir, Clock.systemUTC(), log::add);
+                ModbusServer server = server(p);
+                ModbusClient c = client(server)) {
+            assertThat(p.check()).singleElement()
+                    .satisfies(r -> assertThat(String.valueOf(r.get("error"))).contains("exponent"));
+            p.readStandardInput(new ByteArrayInputStream("""
+                    {"point": "fed", "value": 7}
+                    {"point": "fed", "value": 1e-999999999}
+                    {"point": "next", "value": 3}
+                    """.getBytes(StandardCharsets.UTF_8)));
+            eventually(() -> log.stream().anyMatch(l -> l.contains("end of input")));
+            // The point of the number is in fault, and the line after it is still read.
+            assertThat(log).anyMatch(l -> l.contains("unit 1 fed: the exponent"));
+            assertThat(refusal(() -> register(c, 1))).isEqualTo(ExceptionCode.SERVER_DEVICE_FAILURE);
+            assertThat(register(c, 2)).isEqualTo(3);
+        }
+    }
+
+    @Test
     void theFileIsChecked() {
         for (String bad : List.of(
                 "points: []",
@@ -235,6 +262,9 @@ class ServeTest {
                 "points: [{name: a, address: \"hr:0\", http: {url: \"file:///etc/passwd\"}}]",
                 "points: [{name: a, address: \"hr:0\", value: 1}, {name: b, address: \"hr:0\", value: 1}]",
                 "points: [{name: a, address: \"hr:0\", value: 11, max: 10}]",
+                "points: [{name: a, address: \"hr:0\", value: 1, max: 1e999999999}]",
+                "points: [{name: a, address: \"hr:0\", value: 1, min: -1e-999999999}]",
+                "points: [{name: a, address: \"hr:0\", wave: {min: 0, max: 1e999999999, period: 1s}}]",
                 "points: [{name: a, address: \"hr:0\", value: 1, colour: red}]")) {
             assertThatThrownBy(() -> config(bad)).as(bad).isInstanceOf(CliException.class)
                     .hasMessageContaining("serve.yaml");

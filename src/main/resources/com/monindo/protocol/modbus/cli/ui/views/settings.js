@@ -1,11 +1,11 @@
 // The settings of the session, the saved sites, test certificates, what an AI agent needs, and the reference.
 import brand from '../brand.js';
-import { connect, ended, go, jobs, last, run, say, settings, start, state } from '../core.js';
+import { connect, ended, forget, go, jobs, last, run, say, settings, start, state } from '../core.js';
 import { safe, show } from '../format.js';
 import { askName, begin, bind, button, chip, copy, copyLine, detail, empty, facts, fieldsOf, form, lockLine, named, nameNeeded, noDetail, outcome, pane, read, rows, split, stateOf, task, term } from '../parts.js';
-import { deviceArgs, deviceFields, moreButton } from './connect.js';
+import { deviceArgs, deviceFields, moreButton, saveSettings, unsaved } from './site.js';
 
-const { h, reactive, onMounted } = Vue;
+const { h, reactive, onMounted, watch } = Vue;
 const V = Vuetify.components;
 const view = reactive({ filter: '', site: null, shown: {}, adding: false, skill: null, skillJob: null, changed: null });
 const quiet = p => p.catch(e => say(e.message, true));
@@ -14,17 +14,14 @@ const text = j => h('pre', { class: 'text', tabindex: 0 }, j.result.text.replace
 
 // ---- the session
 
-/** Uses the settings now, and writes them to the profile of the site. */
-async function keep(f) {
-  if (!await settings({ ...f })) return;
-  const s = state.info.settings;
-  quiet(run('site set', { site: state.info.profile, unit: Number(state.info.unit), timeout: s.timeout, retries: s.retries, registerWrites: s.registerWrites })
-    .then(j => (j.code === 0 ? say(`The site ${safe(j.result.site)} has these settings now.`) : say(j.notes.map(safe).join(' '), true))));
-}
+const ORIGIN = { start: 'the start', profile: 'the profile', session: 'this session', default: 'the program' };
+/** Whether the lock is in the profile of the site. */
+const inProfile = () => /site profile/.test(state.info.readOnly || '');
 
 const session = {
   setup() {
     const f = reactive({ unit: String(state.info.unit), ...state.info.settings });
+    watch(() => state.info.place, () => Object.assign(f, { unit: String(state.info.unit), ...state.info.settings }));
     const use = () => settings({ ...f }).then(ok => { if (ok) say('The settings are in use for this session.'); });
     const one = (control, props, about) => h('div', { class: 'field' }, h(control, { ...props, persistentHint: true }, { append: () => term(about) }));
     return () => {
@@ -39,16 +36,28 @@ const session = {
             one(V.VSelect, { ...bind(f, 'registerWrites'), label: 'Register writes', items: ['both', 'single', 'multiple'], hint: 'The write functions of the device: 6, 16 or both' }, 'registerWrites'),
           ]),
           h('div', { class: 'check' }, [h(V.VCheckbox, { ...bind(f, 'anomalyReports'), label: 'Note protocol anomalies', hideDetails: true }), term('anomaly')]),
-          h('div', { class: 'check' }, h(V.VCheckbox, { ...bind(f, 'verbose'), label: 'Show each request in the messages of a job', hideDetails: true })),
-          busy ? h('p', { class: 'hint' }, 'A job of the device runs. Stop it before you change the settings.') : null,
-          h('div', { class: 'actions' }, [button('Use', use, { kind: 'flat' }), i.profile ? button(`Save to ${safe(i.profile)}`, () => keep(f), { name: 'save', title: 'Also after a restart' }) : null]),
+          h('div', { class: 'check' }, h(V.VCheckbox, { ...bind(f, 'verbose'), label: 'Show each request in the log of a task', hideDetails: true })),
+          busy ? h('p', { class: 'hint' }, 'A task of the device runs. The page asks before it stops the task.') : null,
+          h('div', { class: 'actions' }, button('Use', use, { kind: 'flat' })),
+          i.connected ? rows('Where each setting comes from', ['Setting', 'Value', 'Comes from'], [['Unit', String(i.unit), 'unit'], ['Timeout', i.settings.timeout, 'timeout'], ['Retries of a read', String(i.settings.retries), 'retries'], ['Register writes', i.settings.registerWrites, 'registerWrites']]
+            .map(([label, value, key]) => [label, safe(value), ORIGIN[i.origins[key]]])) : null,
+          unsaved().length ? h('div', { class: 'stack', 'data-unsaved': '' }, [
+            h('p', `This session differs from the profile of ${safe(i.profile)}.`),
+            h('div', { class: 'actions' }, [inProfile() ? null : button(`Save to ${safe(i.profile)}…`, saveSettings, { name: 'save' }), button('Use the profile again', () => settings({ profile: true }), { name: 'undo' })]),
+            inProfile() ? h('p', { class: 'hint' }, 'The profile is read-only: the page does not change it.') : null,
+          ]) : null,
+          i.profile ? h('p', { class: 'hint' }, 'The profile can keep the unit, the timeout, the retries and the register writes. The other settings are for this session only.') : null,
         ]),
-        pane({ title: 'Device of the session', lead: 'What each view works on.', actions: [button(i.connected ? 'Change the device' : 'Open a device', () => go('connect'), { name: 'go' })] }, [
+        h('div', { class: 'stack' }, [pane({ title: 'Device of the session', lead: 'What each view works on.', actions: [button(i.connected ? 'Change the device' : 'Open a device', () => go('site'), { name: 'go' })] }, [
           i.connected ? facts([['Name', safe(i.name)], ['Address', h('span', { class: 'mono' }, safe(i.target))], ['Unit', String(i.unit), 'unit'], ['Saved site', i.profile ? safe(i.profile) : 'no', 'site'], ['Points in the map', String(i.points.length), 'map']])
             : empty('No device is open'),
           i.readOnly ? lockLine() : null,
           i.readOnly ? h('p', { class: 'hint' }, 'The page cannot take this lock off. To change the device, start the program again without the lock, or change the profile of the site.') : null,
         ]),
+        pane({ title: 'Memory of the page', lead: 'The theme, the help panel, the interval of Live, and the last sites and devices with their last place. It names the sites of your customers. It holds no key and no value of a device, and the program sends it to nobody.', 'data-memory': '' }, [
+          h('p', ['File: ', h('span', { class: 'mono' }, safe(i.memory.file))]),
+          h('div', { class: 'actions' }, button('Forget the last sites and devices', () => forget(), { name: 'remove', disabled: !i.recent.length })),
+        ])]),
       ]);
     };
   },
@@ -71,10 +80,12 @@ function siteSheet(s) {
     () => { say(`${s.name} is removed.`); view.site = null; again(); }), 'Its address, its settings and its point map are deleted from this computer. No device changes.');
   return detail({ title: safe(s.name), lead: [s.default ? 'The default site of the command line' : 'A saved site', isOpen ? ' · open now' : ''].join(''), close: () => { view.site = null; }, 'data-detail': s.name }, [
     h('div', { class: 'actions' }, [
-      isOpen ? button('Device page', () => go('device'), { kind: 'flat', name: 'go' }) : button('Open', () => connect({ site: s.name }), { kind: 'flat', name: 'connect' }),
-      s.default ? null : button('Make default', () => after(run('site use', { site: s.name }), () => { say(`${s.name} is the default site now.`); again(); }), { title: 'The command line uses it when you name no site' }),
+      isOpen ? button('Device page', () => go('device'), { kind: 'flat', name: 'go' }) : button('Open', () => connect({ site: s.name }), { kind: 'flat', name: 'site' }),
+      s.default ? button('Ask at each start', () => after(run('site use', { none: true }), () => { say('There is no default site now.'); again(); }), { title: 'The page asks for the site, and the command line needs --site' })
+        : button('Open this site at each start', () => after(run('site use', { site: s.name }), () => { say(`${s.name} is the default site now.`); again(); }), { title: 'The command line uses it too when you name no site' }),
     ]),
-    j?.result ? facts(Object.entries(j.result).filter(([k, v]) => k !== 'schema' && k !== 'site' && v !== null && v !== '').map(([k, v]) => [named(k), typeof v === 'object' ? safe(JSON.stringify(v)) : show(v)]), { narrow: true }) : j ? outcome(j) : null,
+    j?.result ? facts(Object.entries(j.result).filter(([k, v]) => k !== 'schema' && k !== 'site' && v !== null && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => [named(k), typeof v === 'boolean' ? (v ? 'yes' : 'no')
+      : typeof v !== 'object' ? show(v) : Array.isArray(v) ? v.map(show).join(', ') : Object.entries(v).map(([u, n]) => (typeof n === 'object' ? safe(JSON.stringify({ [u]: n })) : `${safe(u)}: ${show(n)}`)).join(', ')]), { narrow: true }) : j ? outcome(j) : null,
     h('h3', 'Remove'),
     h('p', { class: 'hint' }, 'Deletes the profile from this computer. You type the name of the site to confirm.'),
     h('div', { class: 'actions' }, button('Remove…', remove, { name: 'remove' })),
@@ -84,13 +95,13 @@ function siteSheet(s) {
 function addSite() {
   const f = form('site add');
   const save = () => {
-    const args = { ...deviceArgs('site add'), site: f.site, force: f.force };
+    const args = { ...deviceArgs('site add'), site: f.site, description: f.description, force: f.force };
     const done = typed => after(run2('site add', args, typed), j => { say(`${safe(j.result.site)} is saved.`); view.adding = false; again(); showSite(j.result.site); });
     const wanted = nameNeeded('site add', args);
     if (wanted) askName(wanted, `Replace the site ${wanted}`, done, 'The site has this name already. Its address and its settings are replaced.'); else done(null);
   };
   return pane({ title: 'Add a site', about: 'site', lead: 'A name, and the address of the device. Nothing is sent to the device.', 'data-operation': 'site add', actions: [button('Close', () => { view.adding = false; }, { kind: 'text', name: 'close' })] }, [
-    fieldsOf('site add', ['site'], { labels: { site: 'Name of the site' }, hints: { site: 'Such as boiler-room' } }),
+    fieldsOf('site add', ['site', 'description'], { labels: { site: 'Name of the site' }, hints: { site: 'Such as boiler-room' } }),
     deviceFields('site add', { onEnter: save }),
     fieldsOf('site add', ['force'], { labels: { force: 'Replace a site that has this name' } }),
     h('div', { class: 'actions' }, [button('Save', save, { kind: 'flat', name: 'save', disabled: !String(f.site || '').trim() }), moreButton('site add')]),
@@ -105,6 +116,9 @@ async function run2(name, args, typed) {
 const sites = {
   setup() {
     onMounted(again);
+    const adds = on => { if (on) { view.adding = true; view.site = null; state.preset.addSite = false; } };
+    adds(state.preset.addSite);
+    watch(() => state.preset.addSite, adds);
     return () => {
       const list = last('site list')?.result?.sites || [];
       const chosen = list.find(s => s.name === view.site);
@@ -115,7 +129,7 @@ const sites = {
         pane({ title: 'Saved sites', about: 'site', lead: 'Each site keeps the address, the settings and the point map of a device.', 'data-operation': 'site list', 'data-list': 'profiles',
           actions: [view.adding ? null : button('Add a site', () => { view.adding = true; view.site = null; }, { kind: 'flat', name: 'add' })] }, [
           list.length ? h('ul', { class: 'device-list' }, list.map(s => h('li', { key: s.name, class: ['device-line', 'device-pick', view.site === s.name && 'device-open'] }, [
-            h('button', { type: 'button', class: 'line-button', 'aria-pressed': view.site === s.name, onClick: () => showSite(s.name) }, [h('strong', safe(s.name)),
+            h('button', { type: 'button', class: 'line-button', 'aria-pressed': view.site === s.name, onClick: () => showSite(s.name) }, [h('strong', safe(s.name)), h('span', { class: 'hint' }, safe(s.problem || s.description || '')),
               s.default ? chip('quiet', 'default') : null, state.info.connected && state.info.profile === s.name ? chip('ok', 'open') : null]),
           ]))) : empty('No site yet', 'Add one here, or connect to a device and save it as a site.'),
         ]),
@@ -188,9 +202,6 @@ const agents = {
             done?.result ? h('div', { class: 'result' }, changed(done)) : null,
           ]),
         ]),
-        pane({ title: 'Completion in the shell', lead: 'A script that lets your shell complete the commands and the options. Its first lines say how to load it.' }, [
-          task('completion', { row: true, main: ['shell'], label: 'Show', result: j => [h('div', { class: 'actions' }, button('Copy', () => copy(j.result.text), { name: 'copy' })), text(j)] }),
-        ]),
       ], side);
     };
   },
@@ -217,6 +228,9 @@ const reference = {
           j?.result ? commands(j) : j ? outcome(j) : null,
         ]),
         pane({ title: 'Pages of the reference', lead: 'The limits of the command, or each command, as a text.' }, task('describe page', { row: true, main: ['page'], label: 'Show', result: text })),
+        pane({ title: 'Completion in the shell', lead: 'A script that lets your shell complete the commands and the options. Its first lines say how to load it.' }, [
+          task('completion', { row: true, main: ['shell'], label: 'Show', result: j => [h('div', { class: 'actions' }, button('Copy', () => copy(j.result.text), { name: 'copy' })), text(j)] }),
+        ]),
       ];
     };
   },
@@ -230,20 +244,20 @@ const about = {
     return () => {
       const j = last('version');
       return h('div', { class: 'columns' }, [
-        pane({ title: `${brand.company} ${brand.tool}`, lead: brand.copyright, 'data-operation': 'version' }, [
+        pane({ title: `${brand.vendor} ${brand.tool}`, lead: brand.copyright, 'data-operation': 'version' }, [
           facts([['Version', safe(state.info.versions['modbus-cli'])], ['Runtime', safe(state.info.runtime)], ...(j?.result ? Object.entries(j.result.libraries).map(([k, v]) => [safe(k), safe(v)]) : [])]),
           h('p', `Licence: ${brand.licence}. The source code is at this address:`), copyLine(brand.web),
         ]),
-        pane({ title: 'Third-party software', lead: brand.noAffiliation }, rows('Third-party software', ['Name', 'Licence'], brand.thirdParty.map(t => [t.name, t.licence]))),
+        pane({ title: 'Third-party software', lead: brand.notice }, rows('Third-party software', ['Name', 'Licence'], brand.thirdParty.map(t => [t.name, t.licence]))),
       ]);
     };
   },
 };
 
-const TABS = { session, sites, agents, reference, about };
-const Body = { props: { tab: String }, setup: p => () => (p.tab === 'tls' ? tls() : h(TABS[p.tab] || session, { key: p.tab })) };
+const TABS = { session, sites, agents, commands: reference, about };
+const Body = { props: { tab: String }, setup: p => () => (p.tab === 'certificates' ? tls() : h(TABS[p.tab] || session, { key: p.tab })) };
 
 export default {
   title: 'Settings', lead: 'The settings of this session, the saved sites, and the tools around the command line.', body: Body,
-  tabs: [['session', 'This session'], ['sites', 'Sites'], ['tls', 'Certificates'], ['agents', 'Agents and shell'], ['reference', 'Command reference'], ['about', 'About']],
+  tabs: [['session', 'This session'], ['sites', 'Site profiles'], ['agents', 'AI agents'], ['commands', 'Command line'], ['certificates', 'Certificates'], ['about', 'About']],
 };

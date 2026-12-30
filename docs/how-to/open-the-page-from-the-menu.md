@@ -3,8 +3,8 @@
 Add `modbus ui` to the applications of your computer, and start the page without a terminal. You need the installed
 command: see [Get it](../../README.md#get-it).
 
-Each start opens a new page. With `--idle 10m`, the program stops 10 minutes after you close its last page. It never
-stops while a job runs. To stop it at once, press **Quit** in the page.
+Each start opens a new page. It asks for the site, or opens your default site. With `--idle 10m`, the program stops 10 minutes after you close its last page. It never
+stops while a task runs. To stop it at once, press **Quit** in the page.
 
 ## Windows
 

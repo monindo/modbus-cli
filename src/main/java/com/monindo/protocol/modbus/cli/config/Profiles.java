@@ -76,6 +76,28 @@ public final class Profiles {
         return profile;
     }
 
+    /**
+     * What a list of sites shows of a profile. It reads the profile only in part: opening the site checks the rest.
+     *
+     * @param description the description, or empty
+     * @param problem why the file cannot be read, or empty
+     */
+    public record Head(String name, Optional<String> description, Optional<String> problem) {
+    }
+
+    /** The head of a profile, without its point map. */
+    public Head head(String name) {
+        Path file = file(name);
+        try {
+            return new Head(name, Yaml.readMap(SecureFiles.read(file, Limits.MAX_CONFIG_BYTES), file.toString())
+                    .text("description").filter(d -> SiteProfile.descriptionProblem(d) == null), Optional.empty());
+        } catch (IOException e) {
+            return new Head(name, Optional.empty(), Optional.of(SecureFiles.reason(e)));
+        } catch (CliException e) {
+            return new Head(name, Optional.empty(), Optional.of(Text.oneLine(e.getMessage())));
+        }
+    }
+
     /** The file of the point map that {@code map import} writes for a site. */
     public Path pointsFile(String name) {
         file(name);

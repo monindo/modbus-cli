@@ -3,6 +3,7 @@ package com.monindo.protocol.modbus.cli.config;
 import com.monindo.protocol.modbus.cli.CliException;
 import com.monindo.protocol.modbus.cli.ExitCode;
 import com.monindo.protocol.modbus.cli.output.Text;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -38,6 +39,10 @@ public final class Yaml {
     public static final int MAX_CODE_POINTS = 1 << 20;
     /** The deepest nesting of flow collections and of the document tree. */
     public static final int MAX_DEPTH = 32;
+    /** The characters of one number at most. */
+    public static final int MAX_NUMBER_CHARS = 64;
+    /** The largest exponent of a number, positive or negative. */
+    public static final int MAX_EXPONENT = 400;
 
     private static final Set<Tag> STANDARD = Set.of(Tag.STR, Tag.INT, Tag.FLOAT, Tag.BOOL, Tag.NULL, Tag.MAP,
             Tag.SEQ);
@@ -83,6 +88,35 @@ public final class Yaml {
             throw error(file, root, "the document must be a list");
         }
         return items(s, file, 1);
+    }
+
+    /**
+     * Reads a number of a file. The bounds keep the work on a number small: the digits of {@code 1e999999999} do not
+     * fit in the memory.
+     *
+     * @param text the text of the number
+     * @return the number; empty when the text is not a number
+     * @throws IllegalArgumentException for a number of more than {@value #MAX_NUMBER_CHARS} characters, or with an
+     *         exponent that is not from -{@value #MAX_EXPONENT} to {@value #MAX_EXPONENT}
+     */
+    public static Optional<BigDecimal> number(String text) {
+        if (text.length() > MAX_NUMBER_CHARS) {
+            if (text.matches("[-+0-9.eE]+")) {
+                throw new IllegalArgumentException("the number has more than " + MAX_NUMBER_CHARS + " characters");
+            }
+            return Optional.empty();
+        }
+        BigDecimal number;
+        try {
+            number = new BigDecimal(text);
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+        if (Math.abs((long) number.scale()) > MAX_EXPONENT) {
+            throw new IllegalArgumentException("the exponent of the number is not from -" + MAX_EXPONENT + " to "
+                    + MAX_EXPONENT);
+        }
+        return Optional.of(number);
     }
 
     private static Node parse(String text, String file) {
@@ -302,6 +336,21 @@ public final class Yaml {
                 // reported below
             }
             throw v.get().error(key + ": expected an integer from " + min + " to " + max);
+        }
+
+        /** A number, within the bounds of {@link Yaml#number}. */
+        public Optional<BigDecimal> decimal(String key) {
+            Optional<YamlValue> v = value(key);
+            if (v.isEmpty()) {
+                return Optional.empty();
+            }
+            Optional<BigDecimal> number;
+            try {
+                number = number(v.get().text());
+            } catch (IllegalArgumentException e) {
+                throw v.get().error(key + ": " + e.getMessage());
+            }
+            return Optional.of(number.orElseThrow(() -> v.get().error(key + ": expected a number")));
         }
 
         /** The keys of the mapping, in the order of the file. */

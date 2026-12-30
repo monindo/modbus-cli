@@ -11,11 +11,14 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -33,10 +36,16 @@ import java.util.regex.Pattern;
  * @param points the point map
  * @param agentWrites what an agent may write
  * @param file the file of the profile
+ * @param description one line on the site, for a person
+ * @param devices the names of the units behind the target
  */
 public record SiteProfile(String name, Optional<Target> target, OptionalInt unit, Optional<TlsFiles> tls,
         boolean readOnly, Optional<Duration> timeout, OptionalInt retries,
-        Optional<RegisterWrites> registerWrites, List<Point> points, List<WriteGrant> agentWrites, String file) {
+        Optional<RegisterWrites> registerWrites, List<Point> points, List<WriteGrant> agentWrites, String file,
+        Optional<String> description, SortedMap<Integer, String> devices) {
+
+    /** The longest description, in characters. */
+    public static final int MAX_DESCRIPTION = 200;
 
     /** A valid profile name. */
     public static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
@@ -72,6 +81,7 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
     public SiteProfile {
         points = List.copyOf(points);
         agentWrites = List.copyOf(agentWrites);
+        devices = Collections.unmodifiableSortedMap(new TreeMap<>(devices));
     }
 
     /** The same profile with more points; a new point replaces one with the same name. */
@@ -80,7 +90,7 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
         points.forEach(p -> all.put(p.name(), p));
         more.forEach(p -> all.put(p.name(), p));
         return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, registerWrites, List.copyOf(all.values()),
-                agentWrites, file);
+                agentWrites, file, description, devices);
     }
 
     /**
@@ -176,7 +186,7 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
             for (Yaml.YamlValue v : mcp.get().list("writable")) {
                 Yaml.YamlMap m = v.map();
                 grants.add(new WriteGrant(m.text("point").orElseThrow(() -> m.error("a grant needs a point")),
-                        decimal(m, "min"), decimal(m, "max"), m.where()));
+                        m.decimal("min"), m.decimal("max"), m.where()));
                 m.noOtherKeys();
             }
             mcp.get().noOtherKeys();
@@ -184,9 +194,51 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
         if (grants.size() > Limits.MAX_GRANTS) {
             throw root.error("mcp.writable holds at most " + Limits.MAX_GRANTS + " entries");
         }
+        Optional<String> description = root.value("description").map(v -> {
+            String problem = descriptionProblem(v.text());
+            if (problem != null) {
+                throw v.error(problem);
+            }
+            return v.text();
+        });
+        SortedMap<Integer, String> devices = new TreeMap<>();
+        root.map("devices").ifPresent(m -> {
+            for (String k : m.keys()) {
+                try {
+                    device(devices, k, m.text(k).orElse(""));
+                } catch (IllegalArgumentException e) {
+                    throw m.error("devices: " + e.getMessage());
+                }
+            }
+        });
         root.noOtherKeys();
         return new SiteProfile(name, target, unit, tls, readOnly, timeout, retries, registerWrites, List.copyOf(points.values()),
-                grants, file);
+                grants, file, description, devices);
+    }
+
+    /** Why a text cannot be a description, or {@code null}. */
+    public static String descriptionProblem(String text) {
+        return text.isBlank() || text.length() > MAX_DESCRIPTION || text.chars().anyMatch(Character::isISOControl)
+                ? "description: one line of 1 to " + MAX_DESCRIPTION + " characters" : null;
+    }
+
+    /**
+     * Gives a unit a name.
+     *
+     * @throws IllegalArgumentException for a unit or a name that is not valid, or a name that another unit has
+     */
+    public static void device(SortedMap<Integer, String> devices, String unit, String name) {
+        if (!unit.matches("[0-9]{1,3}") || Integer.parseInt(unit) > 255) {
+            throw new IllegalArgumentException("a unit is a number from 0 to 255");
+        }
+        if (!NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("a name has letters, digits, '.', '-' and '_', at most 64 characters");
+        }
+        int number = Integer.parseInt(unit);
+        if (devices.entrySet().stream().anyMatch(d -> d.getKey() != number && d.getValue().equals(name))) {
+            throw new IllegalArgumentException("two units have the name " + name);
+        }
+        devices.put(number, name);
     }
 
     /** The value of {@code register-writes}: {@code both}, {@code single} or {@code multiple}; else empty. */
@@ -217,15 +269,5 @@ public record SiteProfile(String name, Optional<Target> target, OptionalInt unit
             throw m.error("tls needs a ca: the public authorities of Java are not used");
         }
         return new TlsFiles(certificate, key, ca, m.bool("verify-hostname").orElse(true));
-    }
-
-    private static Optional<BigDecimal> decimal(Yaml.YamlMap m, String key) {
-        return m.value(key).map(v -> {
-            try {
-                return new BigDecimal(v.text());
-            } catch (NumberFormatException e) {
-                throw v.error(key + ": expected a number");
-            }
-        });
     }
 }

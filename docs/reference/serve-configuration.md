@@ -94,6 +94,9 @@ The time-out of the master must be longer than the time of the `on-write` progra
 This computer can always read the metrics. An address that is not loopback needs `--metrics-allow-from`. Name each
 client, or its network, such as `192.0.2.30` or `192.0.2.0/24`, at most 32. Every other client gets the status 403.
 
+The endpoint serves 8 clients at the same time. For one more client, it closes the client that waited longest.
+A client has 10 seconds to send its request and to take the answer. Each answer closes its connection.
+
 ## Check
 
 `--check` reads each `exec`, `file` and `http` source once. Exit code 0: all gave a value. 6: some failed. 2: the file

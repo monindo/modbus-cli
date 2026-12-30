@@ -4,7 +4,7 @@
 
     <groupId>com.monindo.protocol</groupId>
     <artifactId>modbus-cli</artifactId>
-    <version>0.2.1</version>
+    <version>0.2.2</version>
     <packaging>jar</packaging>
 
     <name>modbus-cli</name>
@@ -31,7 +31,7 @@
         <connection>scm:git:https://github.com/monindo/modbus-cli.git</connection>
         <developerConnection>scm:git:https://github.com/monindo/modbus-cli.git</developerConnection>
         <url>https://github.com/monindo/modbus-cli</url>
-        <tag>v0.2.1</tag>
+        <tag>v0.2.2</tag>
     </scm>
 
     <properties>
@@ -40,7 +40,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Reproducible builds: fixed entry timestamps in every jar, the self-contained jar included. -->
-        <project.build.outputTimestamp>2026-12-27T21:30:49Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-30T13:25:49Z</project.build.outputTimestamp>
 
         <!-- Knowledge base read by the build checks (internal/modbus/knowledge-base-consumption.md). -->
         <modbus.kb.dir>${project.basedir}/../modbus-specs/knowledge-base</modbus.kb.dir>
@@ -50,10 +50,10 @@
         <modbus.cli.command />
 
         <!-- The libraries (build order: modbus-common, modbus-client, modbus-server, then this repository). -->
-        <modbus-common.version>0.2.1</modbus-common.version>
-        <modbus-client.version>0.2.1</modbus-client.version>
-        <modbus-server.version>0.2.1</modbus-server.version>
-        <modbus-serial.version>0.2.1</modbus-serial.version>
+        <modbus-common.version>0.2.2</modbus-common.version>
+        <modbus-client.version>0.2.2</modbus-client.version>
+        <modbus-server.version>0.2.2</modbus-server.version>
+        <modbus-serial.version>0.2.2</modbus-serial.version>
         <!-- Runtime dependencies. -->
         <picocli.version>4.7.7</picocli.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>

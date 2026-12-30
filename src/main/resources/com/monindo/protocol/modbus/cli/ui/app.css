@@ -11,14 +11,14 @@ h3 { font-size: 14px; font-weight: 600; line-height: 1.4; }
 .hint { font-size: 12px; color: rgb(var(--v-theme-quiet)); font-weight: 400; }
 .quiet { color: rgb(var(--v-theme-quiet)); }
 .num, .grid, .plain, .facts dd, .big { font-variant-numeric: tabular-nums; }
-.mono, code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+.mono, code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
 .right { text-align: right; justify-content: flex-end; }
 :focus-visible { outline: 2px solid rgb(var(--v-theme-accent)); outline-offset: 1px; }
 input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* The start of the page, and its end. */
 .start { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 16px; }
-.start-company { font-size: 28px; font-weight: 650; letter-spacing: .01em; }
+.start-vendor { font-size: 28px; font-weight: 650; letter-spacing: .01em; }
 .start-tool { font-size: 18px; opacity: .75; }
 
 /* Controls of the library, at the measures of the page. */
@@ -49,7 +49,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* The bar. */
 .bar { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 8px 0 16px; min-width: 0; }
 .brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; margin-right: 8px; }
-.company { font-weight: 650; letter-spacing: .01em; font-size: 15px; }
+.vendor { font-weight: 650; letter-spacing: .01em; font-size: 15px; }
 .brand .tool { color: rgb(var(--v-theme-quiet)); }
 .place { display: flex; align-items: center; gap: 12px; min-width: 0; height: 100%; padding: 0 12px 0 16px; border: 0; border-left: 1px solid rgb(var(--v-theme-line)); background: none; color: inherit; font: inherit; cursor: pointer; }
 .place:hover { background: rgb(var(--v-theme-raised)); }
@@ -57,6 +57,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .lock-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid rgb(var(--v-theme-line)); border-radius: 12px; background: none; color: rgb(var(--v-theme-quiet)); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .lock-on { color: rgb(var(--v-theme-warn)); border-color: currentColor; font-weight: 600; }
 .pressed { background: rgba(var(--v-theme-accent), .14) !important; color: rgb(var(--v-theme-accent)) !important; }
+
+.site-button { gap: 4px; max-width: 220px; }
+.site-button + .place { border-left: 1px solid rgb(var(--v-theme-line)); }
+.key { margin-left: 6px; font-size: 11.5px; color: rgb(var(--v-theme-quiet)); }
+.site-menu { width: 300px; padding: 8px 0; }
+.site-menu .filter { margin: 4px 12px 8px; }
+.site-menu .v-list { max-height: 40vh; }
 
 /* The rail. */
 .nav-group { padding: 16px 16px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--v-theme-quiet)); }
@@ -66,7 +73,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .nav-item .v-list-item-title { font-size: 14px; }
 .nav-item .v-list-item-subtitle { font-size: 12px; font-weight: 400; opacity: 1; color: rgb(var(--v-theme-quiet)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .nav-item.v-list-item--active { color: rgb(var(--v-theme-accent)); font-weight: 600; }
-.foot { padding: 12px 16px; font-size: 12px; color: rgb(var(--v-theme-quiet)); border-top: 1px solid rgb(var(--v-theme-line)); }
+.foot { overflow: hidden; text-overflow: ellipsis; padding: 12px 8px 12px 16px; font-size: 12px; white-space: nowrap; color: rgb(var(--v-theme-quiet)); border-top: 1px solid rgb(var(--v-theme-line)); }
 
 /* A view: its title, its tabs, its panes. */
 .view { padding: 20px 24px 48px; max-width: 1560px; display: flex; flex-direction: column; gap: 16px; }
@@ -125,6 +132,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .note-warning > .v-icon { color: rgb(var(--v-theme-warn)); }
 .note-error { border-left-color: rgb(var(--v-theme-bad)); }
 .note-error > .v-icon { color: rgb(var(--v-theme-bad)); }
+.pane-error { border-color: rgb(var(--v-theme-bad)); border-left-width: 3px; }
+.pane-error h2 { gap: 8px; }
+.pane-error h2 > .v-icon { color: rgb(var(--v-theme-bad)); }
 .note-ok { border-left-color: rgb(var(--v-theme-good)); }
 .note-ok > .v-icon { color: rgb(var(--v-theme-good)); }
 .note-lock { border-left-color: rgb(var(--v-theme-quiet)); }
@@ -212,7 +222,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .grid-open { cursor: pointer; }
 .grid-row:hover, .grid:focus-visible .grid-at { background: rgb(var(--v-theme-raised)); }
 .grid-selected, .grid-selected:hover { box-shadow: inset 3px 0 rgb(var(--v-theme-accent)); background: rgba(var(--v-theme-accent), .1); }
-.value { font-weight: 600; }
+.value { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.big .value { overflow: visible; overflow-wrap: anywhere; }
 .stale { color: rgb(var(--v-theme-quiet)); font-weight: 400; font-style: italic; }
 .fresh { animation: fresh 1.4s ease-out; border-radius: 3px; }
 @keyframes fresh { from { background: rgba(var(--v-theme-accent), .32); } to { background: transparent; } }
@@ -280,7 +291,6 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* Dialogs, the activity, the search, the help. */
 .dialog-head { padding: 16px 20px 4px; display: flex; flex-direction: column; gap: 4px; }
-.dialog-head .brand, .dialog-head .company { font-size: 12px; }
 .dialog-body { padding: 12px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .dialog-foot { padding: 12px 20px 16px; display: flex; align-items: center; gap: 8px; }
 .change-value { font-size: 16px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -290,6 +300,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .jobs-list { display: flex; flex-direction: column; }
 .jobs-item { padding: 12px 16px; border-bottom: 1px solid rgb(var(--v-theme-line)); display: flex; flex-direction: column; gap: 4px; }
 .jobs-item > code { overflow-wrap: anywhere; color: rgb(var(--v-theme-quiet)); }
+.jobs-filter { padding: 4px 16px; border-bottom: 1px solid rgb(var(--v-theme-line)); display: flex; align-items: center; justify-content: space-between; }
 .jobs-title { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .palette-list { max-height: 50vh; overflow-y: auto; }
 .palette-item { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
@@ -304,6 +315,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .help .fold + .fold { border-top: 0; padding-top: 0; }
 .help .fold-head { font-weight: 400; }
 .help .fold-body { color: rgb(var(--v-theme-quiet)); gap: 6px; padding-top: 4px; }
+.term-top { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-top: 8px; border: 1px solid rgb(var(--v-theme-line)); border-left: 3px solid rgb(var(--v-theme-accent)); border-radius: 6px; }
 .kind { padding: 0 6px; border: 1px solid rgb(var(--v-theme-line)); border-radius: 8px; font-size: 11.5px; font-weight: 500; line-height: 16px; white-space: nowrap; color: rgb(var(--v-theme-quiet)); }
 .kind-changes { color: rgb(var(--v-theme-warn)); border-color: rgb(var(--v-theme-warn)); }
 .keys > div { display: flex; gap: 8px; }
@@ -311,7 +323,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 1200px) { .split-open { grid-template-columns: minmax(0, 1fr); } .detail { position: static; max-height: none; } }
-@media (max-width: 760px) { .place .address, .hide-narrow { display: none; } .view { padding: 16px; } .fields { grid-template-columns: minmax(0, 1fr); } .task-row .fields { flex-wrap: wrap; } }
+@media (max-width: 1100px) { .place .address { display: none; } }
+@media (max-width: 959px) { .hide-narrow { display: none !important; } .bar { padding-left: 8px; gap: 4px; } .bar .v-btn .v-icon--start { margin-inline: 0; } }
+@media (max-width: 760px) { .view { padding: 16px; } .fields { grid-template-columns: minmax(0, 1fr); } .task-row .fields { flex-wrap: wrap; } }
 /* On paper the bar and the rail are absent: the content gets the name at its head, and the version and the date at its foot. */
 .print-only { display: none; }
 .print-foot { padding-top: 8px; border-top: 1px solid rgb(var(--v-theme-line)); font-size: 12px; color: rgb(var(--v-theme-quiet)); }

@@ -137,6 +137,16 @@ class ToolboxTest {
             target(site, 5, "checkout", dir.resolve("other.yaml").toString(), "--yes");
             Files.writeString(dir.resolve("bad.yaml"), "points: [{read: {point: \"hr:0\"}}]");
             target(site, 2, "checkout", dir.resolve("bad.yaml").toString());
+            // The digits of such a number do not fit in the memory: the plan is refused before a write.
+            for (String bad : List.of(
+                    "points: [{read: {point: \"hr:0\"}, expect: {min: 1e999999999}}]",
+                    "points: [{read: {point: \"hr:0\"}, expect: {value: 1e999999999}}]",
+                    "points: [{read: {point: \"hr:0\"}, expect: {value: 1, tolerance: 1e-999999999}}]",
+                    "defaults: {tolerance: 1e999999999}\npoints: [{read: {point: \"hr:0\"}, expect: {value: 1}}]")) {
+                Files.writeString(dir.resolve("bad.yaml"), bad);
+                assertThat(target(site, 2, "checkout", dir.resolve("bad.yaml").toString(), "--yes").err()).as(bad)
+                        .contains("bad.yaml", "the exponent of the number");
+            }
         }
     }
 

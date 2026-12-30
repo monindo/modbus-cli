@@ -13,12 +13,13 @@ vendor/vuetify.min.js
 views/changes.js
 views/checks.js
 views/compare.js
-views/connect.js
+views/conformance.js
 views/device.js
 views/diagnostics.js
 views/map.js
 views/points.js
 views/registers.js
-views/servers.js
 views/settings.js
+views/simulate.js
+views/site.js
 views/watch.js

@@ -58,11 +58,7 @@ public interface Generator {
     }
 
     private static BigDecimal number(Yaml.YamlMap m, String key) {
-        try {
-            return new BigDecimal(m.text(key).orElseThrow(() -> m.error(key + " is needed")));
-        } catch (NumberFormatException e) {
-            throw m.error(key + ": expected a number");
-        }
+        return m.decimal(key).orElseThrow(() -> m.error(key + " is needed"));
     }
 
     private static Duration period(Yaml.YamlMap m, String key) {

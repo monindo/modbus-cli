@@ -70,6 +70,8 @@ public final class Limits {
             new Row("`watch --poll`", "1s", "100ms to 1d"),
             new Row("points of one point map", "10000", ""),
             new Row("size of a configuration file", "1 MiB", ""),
+            new Row("a number in a configuration file or in a checkout plan",
+                    "64 characters, exponent -400 to 400", ""),
             new Row("audit trail", "10 MiB, 5 old files", ""),
             new Row("items of one `snapshot`", "as given", "1 to 65536"),
             new Row("size of a snapshot file", "8 MiB", ""),
@@ -80,15 +82,18 @@ public final class Limits {
             new Row("`serve` `on-write` timeout", "2s", "100ms to 30s"),
             new Row("programs and requests of `serve` at the same time", "4", "1 to 64"),
             new Row("output of a `serve` source, one line of standard input", "64 KiB", ""),
-            new Row("jobs of the page of `ui` at the same time", "8, and 50 that ended", ""),
+            new Row("clients of the metrics endpoint of `serve` at the same time, time of one client", "8, 10 s", ""),
+            new Row("tasks of the page of `ui` at the same time", "8, and 50 that ended", ""),
             new Row("open pages of one `ui`", "4", ""),
-            new Row("`ui --idle` (stop without an open page or a job)", "no limit", "10s to 30d"),
-            new Row("last devices that `ui` keeps", "8", ""),
-            new Row("events of one job of the page", "10000 or 16 MiB; the oldest go", ""),
+            new Row("`ui --idle` (stop without an open page or a task)", "no limit", "10s to 30d"),
+            new Row("last sites and devices that `ui` keeps", "8", ""),
+            new Row("events of one task of the page", "10000 or 16 MiB; the oldest go", ""),
             new Row("one uploaded file, all files of the page", "8 MiB, 64 MiB", ""),
             new Row("recording of one watch of the page", "32 MiB", ""),
+            new Row("wait of `ui` for the tasks to stop, at a change of the site", "2 minutes", ""),
+            new Row("description of a site", "200 characters", ""),
             new Row("time to answer a change in the page, before it means no", "5 minutes", ""),
-            new Row("time of one job of the page, without the servers", "24 hours", ""));
+            new Row("time of one task of the page, without the servers", "24 hours", ""));
 
     private Limits() {
     }

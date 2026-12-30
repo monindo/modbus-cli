@@ -41,14 +41,15 @@ public record Brand(String json, Map<String, Object> values) {
         }
     }
 
-    /** A name, such as {@code company} or {@code tool}. */
+    /** A name, such as {@code vendor} or {@code tool}. */
     public String name(String key) {
         return String.valueOf(values.get(key));
     }
 
     /** A colour of the light or the dark theme. */
     public String colour(boolean dark, String key) {
-        return values.get(dark ? "dark" : "light") instanceof Map<?, ?> m ? String.valueOf(m.get(key)) : "";
+        return values.get("themes") instanceof Map<?, ?> t && t.get(dark ? "dark" : "light") instanceof Map<?, ?> m
+                ? String.valueOf(m.get(key)) : "";
     }
 
     /** The style of a page without other files: an error page, or a report. */
@@ -60,17 +61,17 @@ public record Brand(String json, Map<String, Object> values) {
                 .append("body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;padding:2rem;max-width:60rem;"
                         + "background:var(--background);color:var(--text)}"
                         + "header{border-bottom:1px solid var(--line);padding-bottom:.75rem;margin-bottom:1.5rem}"
-                        + ".company{font-weight:650;letter-spacing:.01em}.tool,footer{color:var(--quiet)}"
+                        + ".company{font-weight:650;letter-spacing:.01em}.tool,footer{color:var(--muted)}"
                         + "footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:.75rem;font-size:13px}"
                         + "h1{font-size:1.4rem}h2{font-size:1.1rem}table{border-collapse:collapse;width:100%;"
                         + "margin-bottom:1.5rem}th,td{border-bottom:1px solid var(--line);padding:.35rem .6rem;"
-                        + "text-align:left}th{color:var(--quiet);font-weight:600}");
+                        + "text-align:left}th{color:var(--muted);font-weight:600}");
         return sb.toString();
     }
 
     private String colours(boolean dark) {
         StringBuilder sb = new StringBuilder();
-        for (String key : new String[] {"background", "text", "quiet", "line", "accent"}) {
+        for (String key : new String[] {"background", "text", "muted", "line", "accent"}) {
             sb.append(";--").append(key).append(':').append(colour(dark, key));
         }
         return sb.toString();

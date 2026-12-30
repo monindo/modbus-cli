@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /** A temporary configuration directory and a loopback device, for the tests of the commands. */
@@ -53,6 +54,7 @@ public final class TestSite implements AutoCloseable {
 
     private final Path dir;
     private final ModbusServer server;
+    private final AtomicInteger events;
     /** The questions that the confirmer got. */
     public final List<String> questions = new ArrayList<>();
     /** The answer of the person at the terminal; empty when no terminal can ask. */
@@ -66,8 +68,10 @@ public final class TestSite implements AutoCloseable {
     /** The write functions that the device does not have: it answers exception 1. */
     public final Set<Integer> absent;
 
-    private TestSite(Path dir, ModbusServer server, List<Integer> writes, Set<Integer> absent) {
+    private TestSite(Path dir, ModbusServer server, List<Integer> writes, Set<Integer> absent,
+            AtomicInteger events) {
         this.writes = writes;
+        this.events = events;
         this.absent = absent;
         this.dir = dir;
         this.server = server;
@@ -76,6 +80,7 @@ public final class TestSite implements AutoCloseable {
     /** A device that accepts writes, and empty directories under {@code dir}. */
     public static TestSite start(Path dir) throws IOException {
         List<Integer> writes = new CopyOnWriteArrayList<>();
+        AtomicInteger events = new AtomicInteger();
         Set<Integer> absent = ConcurrentHashMap.newKeySet();
         Simulation device = Simulation.parse(DEVICE, "device.yaml", 1, CLOCK);
         ModbusServer server = device.serve(model -> ModbusServer.tcp(
@@ -86,15 +91,20 @@ public final class TestSite implements AutoCloseable {
                     writes.add(request.function().value());
                     return !absent.contains(request.function().value());
                 }))
-                .listener(e -> { })
+                .listener(e -> events.incrementAndGet())
                 .build());
         server.start();
-        return new TestSite(dir, server, writes, absent);
+        return new TestSite(dir, server, writes, absent, events);
     }
 
     /** The directory. */
     public Path dir() {
         return dir;
+    }
+
+    /** The number of the events of the device, such as the connection of a client. */
+    public int clients() {
+        return events.get();
     }
 
     /** {@code host:port} of the device. */

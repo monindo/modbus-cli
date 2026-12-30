@@ -30,7 +30,7 @@ import picocli.CommandLine.Option;
 /** {@code ui}: the page of the command in a web browser, on a loopback address of this computer. */
 @Command(name = "ui", description = "Work with a device in a web browser on this computer: read, watch and write "
         + "points, find units, check a device, compare, simulate and more. Each change asks for a confirmation in the "
-        + "page. Without a target or a default site, the page asks for the device. Listens on a loopback address only. "
+        + "page. Without a target or a default site, the page asks for the site or the device. Listens on a loopback address only. "
         + "Runs until Ctrl+C, or until Quit in the page.")
 public final class UiCommand extends BaseCommand {
 
@@ -45,7 +45,7 @@ public final class UiCommand extends BaseCommand {
     private boolean open;
 
     @Option(names = "--idle", paramLabel = "DURATION", description = "Stop by itself after this time without an open "
-            + "page, 10s to 30d. It never stops while a job runs. Default: no limit.")
+            + "page, 10s to 30d. It never stops while a task runs. Default: no limit.")
     private String idle;
 
     @Option(names = "--serve-config", paramLabel = "FILE", description = "A configuration that the page may run with "

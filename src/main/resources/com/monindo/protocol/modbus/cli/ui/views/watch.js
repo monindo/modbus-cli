@@ -1,4 +1,4 @@
-// Recordings: points that a job reads at an interval, with their trends and a file.
+// Recordings: points that a task reads at an interval, with their trends and a file.
 import { cancel, ended, go, here, jobs, values, version, state } from '../core.js';
 import { address, age, clock, millis, moment, safe } from '../format.js';
 import { button, empty, Grid, older, outcome, pane, saves, spark, tabs, task, Trend } from '../parts.js';
@@ -48,7 +48,7 @@ function recording(j) {
 const Body = {
   setup: () => () => {
     void version.value;
-    if (!state.info.connected) return pane({}, empty('No device is open', 'A recording reads the points of a device. Open one first.', [button('Site', () => go('connect'), { kind: 'flat' })]));
+    if (!state.info.connected) return pane({}, empty('No device is open', 'A recording reads the points of a device. Open one first.', [button('Site', () => go('site'), { kind: 'flat' })]));
     const list = jobs.filter(j => j.operation === 'watch' && here(j)).reverse();
     const j = list.find(x => x.id === view.job) || list[0];
     const live = Number(sessionStorage.getItem('live'));

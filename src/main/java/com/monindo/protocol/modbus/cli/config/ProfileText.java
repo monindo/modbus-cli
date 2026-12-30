@@ -3,11 +3,25 @@ package com.monindo.protocol.modbus.cli.config;
 import com.monindo.protocol.modbus.cli.CliException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** Changes one key in the text of a site profile, so that its comments and its other keys stay. */
 public final class ProfileText {
 
     private ProfileText() {
+    }
+
+    /**
+     * Removes a key of the first level, with its value.
+     *
+     * @param text the YAML text
+     * @param key the key
+     * @return the new text; compare it with {@link #same}
+     */
+    public static String without(String text, String key) {
+        String marked = with(text, key, "");
+        String left = marked.lines().filter(l -> !l.equals(key + ": ")).collect(Collectors.joining("\n"));
+        return left.isBlank() ? "{}\n" : left + "\n";
     }
 
     /**
@@ -54,6 +68,6 @@ public final class ProfileText {
 
     private static List<Object> content(SiteProfile p) {
         return List.of(p.target(), p.unit(), p.tls(), p.readOnly(), p.timeout(), p.retries(), p.registerWrites(),
-                p.points(), p.agentWrites().stream().map(g -> List.of(g.point(), g.min(), g.max())).toList());
+                p.description(), p.devices(), p.points(), p.agentWrites().stream().map(g -> List.of(g.point(), g.min(), g.max())).toList());
     }
 }

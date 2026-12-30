@@ -1,7 +1,7 @@
 {
   "commands": {
     "audit health": {
-      "view": "connect",
+      "view": "site",
       "operations": [
         "audit health"
       ],
@@ -91,7 +91,7 @@
       }
     },
     "doctor": {
-      "view": "device",
+      "view": "checks",
       "operations": [
         "doctor"
       ],
@@ -141,7 +141,7 @@
       }
     },
     "gateway run": {
-      "view": "servers",
+      "view": "simulate",
       "operations": [
         "gateway run"
       ],
@@ -172,7 +172,7 @@
       }
     },
     "map diff": {
-      "view": "map",
+      "view": "compare",
       "operations": [
         "map diff"
       ],
@@ -222,7 +222,7 @@
       }
     },
     "probe": {
-      "view": "checks",
+      "view": "conformance",
       "operations": [
         "probe"
       ],
@@ -234,7 +234,7 @@
       }
     },
     "probe-write": {
-      "view": "checks",
+      "view": "conformance",
       "operations": [
         "probe-write plan",
         "probe-write"
@@ -292,7 +292,7 @@
       }
     },
     "scan units": {
-      "view": "connect",
+      "view": "site",
       "operations": [
         "scan units"
       ],
@@ -302,7 +302,7 @@
       }
     },
     "serve": {
-      "view": "servers",
+      "view": "simulate",
       "operations": [
         "serve check",
         "serve"
@@ -321,7 +321,7 @@
       }
     },
     "sim": {
-      "view": "servers",
+      "view": "simulate",
       "operations": [
         "sim"
       ],
@@ -343,7 +343,8 @@
       ],
       "options": {
         "--force": "force",
-        "NAME": "site"
+        "NAME": "site",
+        "--description": "description"
       }
     },
     "site list": {
@@ -363,12 +364,14 @@
       }
     },
     "site set": {
-      "view": "settings",
+      "view": "site",
       "operations": [
         "site set"
       ],
       "options": {
-        "NAME": "site"
+        "NAME": "site",
+        "--description": "description",
+        "--device": "devices"
       }
     },
     "site show": {
@@ -386,7 +389,8 @@
         "site use"
       ],
       "options": {
-        "NAME": "site"
+        "NAME": "site",
+        "--none": "none"
       }
     },
     "skills install": {
@@ -453,7 +457,7 @@
       }
     },
     "survey": {
-      "view": "connect",
+      "view": "site",
       "operations": [
         "survey"
       ],
@@ -558,7 +562,7 @@
     },
     {
       "option": "--help",
-      "reason": "The command reference is in Settings."
+      "reason": "The command reference is in Settings, Command line."
     },
     {
       "option": "--output",
@@ -566,7 +570,7 @@
     },
     {
       "option": "--quiet",
-      "reason": "The notes belong to the job list, which can be closed."
+      "reason": "The notes belong to Activity, which can be closed."
     },
     {
       "option": "--version",

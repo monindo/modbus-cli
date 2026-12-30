@@ -44,8 +44,9 @@ record CheckoutPlan(Optional<String> site, List<Step> steps) {
             if (actual instanceof BigDecimal n) {
                 if (value.isPresent()) {
                     try {
-                        return n.subtract(new BigDecimal(value.get())).abs().compareTo(tolerance) <= 0;
-                    } catch (NumberFormatException e) {
+                        return Yaml.number(value.get()).map(v -> n.subtract(v).abs().compareTo(tolerance) <= 0)
+                                .orElse(false);
+                    } catch (IllegalArgumentException e) {
                         return false;
                     }
                 }
@@ -70,7 +71,7 @@ record CheckoutPlan(Optional<String> site, List<Step> steps) {
         Optional<Yaml.YamlMap> defaults = root.map("defaults");
         if (defaults.isPresent()) {
             settle = settle(defaults.get(), settle);
-            tolerance = decimal(defaults.get(), "tolerance").orElse(tolerance);
+            tolerance = defaults.get().decimal("tolerance").orElse(tolerance);
             defaults.get().noOtherKeys();
         }
         List<Step> steps = new ArrayList<>();
@@ -106,10 +107,16 @@ record CheckoutPlan(Optional<String> site, List<Step> steps) {
             if (e.has("point")) {
                 observed = point(context, e);
             }
-            expect = new Expect(e.text("value"), decimal(e, "tolerance").orElse(tolerance), decimal(e, "min"),
-                    decimal(e, "max"));
+            expect = new Expect(e.text("value"), e.decimal("tolerance").orElse(tolerance), e.decimal("min"),
+                    e.decimal("max"));
             if (expect.value().isPresent() == (expect.min().isPresent() || expect.max().isPresent())) {
                 throw e.error("give value, or min and max");
+            }
+            try {
+                // A value can be a text or a bit; a number is within the bounds of the files.
+                expect.value().ifPresent(Yaml::number);
+            } catch (IllegalArgumentException x) {
+                throw e.error("value: " + x.getMessage());
             }
             e.noOtherKeys();
         } else if (value.isPresent()) {
@@ -140,15 +147,5 @@ record CheckoutPlan(Optional<String> site, List<Step> steps) {
         return Durations.parse(text.get())
                 .filter(d -> Durations.within(d, Duration.ZERO, Duration.ofHours(1)))
                 .orElseThrow(() -> m.error("settle: 0s to 1h"));
-    }
-
-    private static Optional<BigDecimal> decimal(Yaml.YamlMap m, String key) {
-        return m.text(key).map(t -> {
-            try {
-                return new BigDecimal(t);
-            } catch (NumberFormatException e) {
-                throw m.error(key + ": expected a number");
-            }
-        });
     }
 }

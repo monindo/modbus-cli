@@ -1,8 +1,8 @@
-// The point map: a draft that a person checks and gives to the site, and the comparison of two maps.
-import { run, say, start, state, upload } from '../core.js';
+// The point map: a draft that a person checks and gives to the site.
+import { go, run, say, state, upload } from '../core.js';
 import { safe } from '../format.js';
-import { askName, bind, button, chip, empty, Grid, pane, rows, task } from '../parts.js';
-import { saveAsSite } from './connect.js';
+import { askName, bind, button, chip, empty, Grid, pane } from '../parts.js';
+import { saveAsSite } from './site.js';
 
 const { h, reactive, computed } = Vue;
 const V = Vuetify.components;
@@ -120,26 +120,12 @@ function draftTab() {
       draft.text && !i.connected ? h('p', { class: 'hint' }, 'To use the draft, open the device or the site that it is for.') : null,
       draft.edit ? h(V.VTextarea, { ...bind(draft, 'text'), class: 'source', label: 'CSV', rows: 18, spellcheck: false, hint: 'One line for each point. Only name and address are needed, such as: pump-speed,,hr:100', persistentHint: true })
         : draft.text ? table() : empty('No draft yet', 'A point map gives a name, a type and a unit of measure to an address. Start from the map of the site, from a CSV file, or from the device: select a register in Registers and press "Add to the map".',
-          [button('Start an empty map', () => { draft.text = HEAD + '\n'; draft.edit = true; }, { kind: 'flat' }), i.connected ? button('Look at the registers', () => { location.hash = 'device/registers'; }) : null]),
+          [button('Start an empty map', () => { draft.text = HEAD + '\n'; draft.edit = true; }, { kind: 'flat' }), i.connected ? button('Look at the registers', () => { go('device/registers'); }) : null]),
     ]),
     i.profile && i.points.length ? pane({ title: `The map of ${safe(i.profile)}`, lead: `${i.points.length} points. The page shows them in Points.`, 'data-operation': 'map export' }, h('div', { class: 'actions' }, button('Save CSV', keep, { name: 'download', disabled: draft.busy }))) : null,
   ];
 }
 
-function differences(j) {
-  const r = j.result;
-  const name = p => safe(typeof p === 'object' ? p.name ?? JSON.stringify(p) : p);
-  if (!r.added.length && !r.removed.length && !r.changed.length) return null;
-  return rows('Differences', ['Change', 'Point', 'Detail'], [...r.added.map(p => ['Added', name(p), '']), ...r.removed.map(p => ['Removed', name(p), '']), ...r.changed.map(p => ['Changed', name(p), typeof p === 'object' ? safe(JSON.stringify(p)) : ''])]);
-}
+const Body = { setup: () => draftTab };
 
-const compareTab = () => pane({ title: 'Compare two maps', lead: 'What was added, removed and changed between two CSV files. It sends nothing to a device.' }, [
-  task('map diff', { main: ['old', 'new'], label: 'Compare', labels: { old: 'Old map', new: 'New map' }, result: differences,
-    summary: j => { const n = j.result.added.length + j.result.removed.length + j.result.changed.length; return n ? ['warning', `${j.result.added.length} added, ${j.result.removed.length} removed, ${j.result.changed.length} changed.`] : 'The maps are the same.'; } }),
-]);
-void start;
-void 'map import';
-
-const Body = { props: { tab: String }, setup: p => () => (p.tab === 'compare' ? compareTab() : draftTab()) };
-
-export default { title: 'Point map', lead: 'Names, types and units of measure for the addresses of a device. Changes files of this computer only.', tabs: [['draft', 'Draft'], ['compare', 'Compare two maps']], body: Body };
+export default { title: 'Point map', lead: 'Names, types and units of measure for the addresses of a device. Changes files of this computer only.', body: Body };

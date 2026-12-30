@@ -725,7 +725,7 @@ modbus site [--help] [COMMAND]
 Write a site profile from the global options given with it: the target, --unit, --tls-files, --timeout, --retries, --register-writes and --read-only. The file has mode 0600. A read-only profile is never written over. Add points with 'modbus map import'.
 
 ```text
-modbus site add [--help] [--force] [GLOBAL OPTIONS] NAME
+modbus site add [--help] [--force] [--description=TEXT] [GLOBAL OPTIONS] NAME
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
@@ -738,6 +738,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
 | `--force` |  | Write over the profile when it exists and is not read-only. |
+| `--description` | `TEXT` | One line on the site, at most 200 characters. |
 
 ## `modbus site list`
 
@@ -773,10 +774,10 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
 
 ## `modbus site set`
 
-Change the settings of a site profile from the global options given with it: --unit, --timeout, --retries and --register-writes. The rest of the file stays, with its comments. A read-only profile is not changed.
+Change the settings of a site profile from the global options given with it: --unit, --timeout, --retries and --register-writes, or its description and the names of its units. The rest of the file stays, with its comments. A read-only profile is not changed.
 
 ```text
-modbus site set [--help] [GLOBAL OPTIONS] NAME
+modbus site set [--help] [--description=TEXT] [--device=UNIT=NAME] [GLOBAL OPTIONS] NAME
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
@@ -788,6 +789,8 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
+| `--description` | `TEXT` | One line on the site, at most 200 characters. An empty text removes it. |
+| `--device` | `UNIT=NAME` | The name of a unit behind the address of the site, such as 2=meter. An empty name removes it. Can be repeated. |
 
 ## `modbus site show`
 
@@ -809,21 +812,22 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/site-show/1`.
 
 ## `modbus site use`
 
-Make a site the default: the commands use it when --site and MODBUS_SITE are not given.
+Make a site the default: the commands use it when --site and MODBUS_SITE are not given. --none removes the default.
 
 ```text
-modbus site use [--help] [GLOBAL OPTIONS] NAME
+modbus site use [--help] [--none] [GLOBAL OPTIONS] [NAME]
 ```
 
 Output formats: `table`, `json`. JSON schema: `modbus-cli/site/1`.
 
 | Parameter | Description |
 |---|---|
-| `NAME` | The name of the site. |
+| `NAME` (optional) | The name of the site. |
 
 | Option | Value | Description |
 |---|---|---|
 | `-h`, `--help` |  | Show the help of this command. |
+| `--none` |  | Use no site by default. |
 
 ## `modbus skills`
 
@@ -1009,7 +1013,7 @@ Output formats: `table`, `json`. JSON schema: `modbus-cli/tls-cert/1`.
 
 ## `modbus ui`
 
-Work with a device in a web browser on this computer: read, watch and write points, find units, check a device, compare, simulate and more. Each change asks for a confirmation in the page. Without a target or a default site, the page asks for the device. Listens on a loopback address only. Runs until Ctrl+C, or until Quit in the page.
+Work with a device in a web browser on this computer: read, watch and write points, find units, check a device, compare, simulate and more. Each change asks for a confirmation in the page. Without a target or a default site, the page asks for the site or the device. Listens on a loopback address only. Runs until Ctrl+C, or until Quit in the page.
 
 ```text
 modbus ui [--help] [--listen=ADDRESS:PORT] [--duration=DURATION] [--open] [--idle=DURATION] [--serve-config=FILE] [GLOBAL OPTIONS]
@@ -1023,7 +1027,7 @@ Output formats: `table`.
 | `--listen` | `ADDRESS:PORT` | The loopback address and the TCP port of the page. Default: 127.0.0.1 and a free port. Other computers cannot connect. |
 | `--duration` | `DURATION` | Stop after this time, 1s to 30d. |
 | `--open` |  | Also open the page in the default browser of this computer. |
-| `--idle` | `DURATION` | Stop by itself after this time without an open page, 10s to 30d. It never stops while a job runs. Default: no limit. |
+| `--idle` | `DURATION` | Stop by itself after this time without an open page, 10s to 30d. It never stops while a task runs. Default: no limit. |
 | `--serve-config` | `FILE` | A configuration that the page may run with 'serve', which starts the programs that it names. Can be repeated, at most 16 times. The page can run no other. |
 
 ## `modbus undo`

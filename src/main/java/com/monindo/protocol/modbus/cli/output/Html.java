@@ -17,7 +17,7 @@ public final class Html {
                         "default-src 'none'; style-src 'unsafe-inline'").close()
                 .element("title", title)
                 .element("style", Brand.get().style()).close().open("body").open("header").open("span", "class", "company")
-                .text(Brand.get().name("company")).close().text(" ").open("span", "class", "tool")
+                .text(Brand.get().name("vendor")).close().text(" ").open("span", "class", "tool")
                 .text(Brand.get().name("tool")).close().close().element("h1", title);
     }
 
@@ -47,7 +47,7 @@ public final class Html {
     /** Ends the document. Call it once. */
     public String render() {
         Brand b = Brand.get();
-        m.element("footer", b.name("company") + " " + b.name("tool") + " " + BuildInfo.load().cli() + ", "
+        m.element("footer", b.name("vendor") + " " + b.name("tool") + " " + BuildInfo.load().cli() + ", "
                 + Instant.now().truncatedTo(ChronoUnit.SECONDS) + ". " + b.name("licence"));
         return "<!DOCTYPE html>\n" + m.close().close().render();
     }

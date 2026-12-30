@@ -146,12 +146,18 @@ class UiTest {
             return post("/api/jobs", body(operation, args, typed));
         }
 
-        private static Map<String, Object> body(String operation, Map<String, Object> args, String typed) {
+        private Map<String, Object> body(String operation, Map<String, Object> args, String typed)
+                throws Exception {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("operation", operation);
             m.put("arguments", args);
             m.put("typed", typed);
+            m.put("place", info().get("place"));
             return m;
+        }
+
+        Map<String, Object> info() throws Exception {
+            return JsonReader.readObject(get("/api/info", key()).body());
         }
 
         /** Reads the events of a job from the start, until one fits. */
@@ -174,6 +180,8 @@ class UiTest {
                                 if (last.test(e)) {
                                     return found;
                                 }
+                                assertThat(e.type().equals("state") && "failed".equals(e.map().get("state")))
+                                        .as("" + found).isFalse();
                             }
                         }
                     }
@@ -398,8 +406,8 @@ class UiTest {
                 Map<String, Object> none = new LinkedHashMap<>();
                 none.put("site", null);
                 assertThat(text(ui.ok("/api/settings", none))).contains("\"connected\":false");
-                ui.ok("/api/theme", Map.of("theme", "dark"));
-                assertThat(ui.post("/api/theme", Map.of("theme", "\"><b>")).statusCode()).isEqualTo(400);
+                ui.ok("/api/memory", Map.of("theme", "dark"));
+                assertThat(ui.post("/api/memory", Map.of("theme", "\"><b>")).statusCode()).isEqualTo(400);
             }
             assertThat(site.writes).isEmpty();
             // The next start knows the devices and the theme, and connects to none.
@@ -465,7 +473,7 @@ class UiTest {
                 HttpResponse<String> job = http.send(HttpRequest.newBuilder(URI.create(base + "/api/jobs"))
                         .header("Cookie", key).header("Origin", base).header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString("{\"operation\":\"watch\",\"arguments\":"
-                                + "{\"points\":[\"setpoint\"],\"duration\":\"2s\"}}")).build(),
+                                + "{\"points\":[\"setpoint\"],\"duration\":\"2s\"},\"place\":1}")).build(),
                         HttpResponse.BodyHandlers.ofString());
                 assertThat(job.statusCode()).as(job.body()).isEqualTo(200);
                 server.stopWith(stopped::countDown, java.util.Optional.of(Duration.ofMillis(500)));
@@ -473,6 +481,246 @@ class UiTest {
                 assertThat(stopped.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             }
         }
+    }
+
+    // ---- the change of site
+
+    /** Two sites with a device each; the second one holds other values. */
+    private TestSite twoSites(TestSite other) throws Exception {
+        TestSite site = site();
+        assertThat(site.run("site", "add", "north", "--tcp", other.address(), "--unit", "1", "--timeout", "3s",
+                "--description", "The <b>north</b> plant").code()).isZero();
+        return site;
+    }
+
+    private static Map<String, Object> with(String key, Object value, Object... more) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put(key, value);
+        for (int i = 0; i < more.length; i += 2) {
+            m.put(String.valueOf(more[i]), more[i + 1]);
+        }
+        return m;
+    }
+
+    @Test
+    void aStartWithoutASiteAsksAndSendsNothing() throws Exception {
+        try (TestSite site = site(); Ui ui = new Ui(site.host(), "ui")) {
+            site.file("config/sites/broken.yaml", "nonsense: [\n");
+            Map<String, Object> choices = JsonReader.readObject(ui.get("/api/sites", ui.key()).body());
+            assertThat(text(choices)).contains("\"name\":\"plant\"", "\"name\":\"broken\"", "\"problem\":\"");
+            assertThat(ui.info()).containsEntry("connected", false).containsEntry("site", null);
+            assertThat(site.clients()).isZero();
+            assertThat(code(ui.end(ui.start("site use", Map.of("site", "plant"))))).isZero();
+            assertThat(ui.get("/api/sites", ui.key()).body()).contains("\"default\":\"plant\"");
+            assertThat(code(ui.end(ui.start("site use", Map.of("none", true))))).isZero();
+            assertThat(ui.get("/api/sites", ui.key()).body()).contains("\"default\":null");
+            assertThat(site.clients()).isZero();
+        }
+    }
+
+    @Test
+    void anotherPageCannotSendToTheNewSite() throws Exception {
+        try (TestSite other = TestSite.start(dir.resolve("other")); TestSite site = twoSites(other);
+                Ui ui = new Ui(site.host(), "--site", "plant", "ui")) {
+            Object old = ui.info().get("place");
+            Map<String, Object> write = with("operation", "write", "arguments", Map.of("point", "hr:0", "values",
+                    List.of("7")), "place", old);
+            assertThat(ui.ok("/api/settings", Map.of("site", "north"))).containsEntry("site", "north");
+            // The second page still shows the first site, and sends its number.
+            HttpResponse<String> late = ui.post("/api/jobs", write);
+            assertThat(late.statusCode()).isEqualTo(409);
+            assertThat(late.body()).contains("\"stale\":true", "another page changed");
+            assertThat(ui.post("/api/line", write).statusCode()).isEqualTo(409);
+            write.remove("place");
+            assertThat(ui.post("/api/jobs", write).statusCode()).isEqualTo(409);
+            assertThat(site.writes).isEmpty();
+            assertThat(other.writes).isEmpty();
+            // A change of a setting gives a new number too, and the stream tells it to each page.
+            Object now = ui.info().get("place");
+            assertThat(ui.ok("/api/settings", Map.of("unit", "2")).get("place")).isNotEqualTo(now);
+            assertThat(ui.until(0, e -> e.type().equals("place"))).isNotEmpty();
+        }
+    }
+
+    @Test
+    void aChangeOfSiteWaitsForTheValuesToGoBack() throws Exception {
+        try (TestSite other = TestSite.start(dir.resolve("other")); TestSite site = twoSites(other);
+                Ui ui = new Ui(site.host(), "--site", "plant", "--timeout", "4s", "ui")) {
+            assertThat(text(ui.info().get("origins"))).contains("\"timeout\":\"start\"", "\"unit\":\"profile\"");
+            String plan = ui.upload("plan.yaml", """
+                    points:
+                      - {name: One, command: {point: mode, value: 3}, expect: {point: mode, value: 9}, settle: 60s}
+                    """);
+            int job = ui.start("checkout", Map.of("plan", plan));
+            ui.answer(job, ui.question(job).get("id"), true, null);
+            long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (site.writes.isEmpty() && System.nanoTime() < end) {
+                Thread.sleep(20);
+            }
+            HttpResponse<String> refused = ui.post("/api/settings", Map.of("site", "north"));
+            assertThat(refused.statusCode()).isEqualTo(409);
+            assertThat(refused.body()).contains("\"tasks\":[", "\"operation\":\"checkout\"", "\"site\":\"plant\"");
+            assertThat(ui.info()).containsEntry("site", "plant");
+
+            Map<String, Object> info = ui.ok("/api/settings", Map.of("site", "north", "stop", true));
+            assertThat(info).containsEntry("site", "north").containsEntry("description", "The <b>north</b> plant");
+            // The value is back before the site is another one, and the options of the start do not come along.
+            assertThat(value(site, "mode")).isEqualTo("1");
+            assertThat(other.writes).isEmpty();
+            assertThat(text(info)).contains("\"timeout\":\"3s\"");
+            assertThat(text(info.get("origins"))).contains("\"timeout\":\"profile\"");
+            assertThat(ui.post("/api/settings", Map.of("site", "none")).statusCode()).isEqualTo(400);
+            assertThat(ui.info()).containsEntry("site", "north");
+            int write = ui.start("write", Map.of("point", "hr:0", "values", List.of("7")));
+            ui.answer(write, ui.question(write).get("id"), true, null);
+            ui.end(write);
+            List<String> trail = Files.readAllLines(dir.resolve("state/audit.jsonl"));
+            assertThat(trail.get(trail.size() - 1)).contains("\"site\":\"north\"");
+            assertThat(ui.ok("/api/settings", Map.of("start", true))).containsEntry("site", "plant");
+        }
+    }
+
+    @Test
+    void aChangeOfSiteCancelsAPlanAndLeavesASimulation() throws Exception {
+        try (TestSite other = TestSite.start(dir.resolve("other")); TestSite site = twoSites(other);
+                Ui ui = new Ui(site.host(), "--site", "plant", "--read-only", "ui")) {
+            int sim = ui.start("sim", Map.of("listen", "127.0.0.1:" + freePort()));
+            ui.until(sim, e -> e.type().equals("progress") && "listening".equals(e.map().get("kind")));
+            assertThat(text(ui.ok("/api/settings", Map.of("site", "north")))).contains("--read-only is given");
+            assertThat(String.valueOf(ui.until(sim, e -> e.type().equals("state")))).contains("running");
+            ui.cancel(sim);
+            ui.end(sim);
+        }
+        try (TestSite other = TestSite.start(dir.resolve("other2")); TestSite site = TestSite.start(dir)) {
+            site.clock = java.time.Clock.systemUTC();
+            site.run("site", "add", "far", "--tcp", other.address(), "--unit", "1");
+            site.file("config/sites/locked.yaml", "target: {tcp: \"" + site.address() + "\"}\nunit: 1\nread-only: true\n");
+            try (Ui ui = new Ui(site.host(), "--site", "far", "ui")) {
+                int job = ui.start("write", Map.of("point", "hr:0", "values", List.of("7")));
+                ui.question(job);
+                assertThat(text(ui.ok("/api/settings", Map.of("site", "locked")))).contains("is read-only");
+                assertThat(code(ui.end(job))).isEqualTo(5);
+                assertThat(other.writes).isEmpty();
+                assertThat(code(ui.end(ui.start("write", Map.of("point", "hr:0", "values", List.of("7")))))).isEqualTo(5);
+                assertThat(site.writes).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void aValueThatIsNotBackStaysUntilThePersonReadsIt() throws Exception {
+        TestSite site = site();
+        try (site; Ui ui = new Ui(site.host(), "--site", "plant", "--timeout", "1s", "--retries", "0", "ui")) {
+            int write = ui.start("write", Map.of("point", "mode", "values", List.of("2")));
+            ui.answer(write, ui.question(write).get("id"), true, null);
+            assertThat(code(ui.end(write))).isZero();
+            String plan = ui.upload("plan.yaml", """
+                    points:
+                      - {name: One, command: {point: mode, value: 3}, expect: {point: mode, value: 9}, settle: 2s}
+                    """);
+            int checkout = ui.start("checkout", Map.of("plan", plan));
+            ui.answer(checkout, ui.question(checkout).get("id"), true, null);
+            long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (site.writes.size() < 2 && System.nanoTime() < end) {
+                Thread.sleep(20);
+            }
+            site.close();
+            Map<?, ?> last = ui.end(checkout).getLast().map();
+            assertThat(last.get("attention")).isEqualTo(true);
+            assertThat(text(last.get("notBack"))).contains("\"target\":\"hr:1 of unit 1\"", "\"before\":[2]", "reason");
+            ui.ok("/api/jobs/read", Map.of("job", checkout));
+            assertThat(ui.until(checkout, e -> e.type().equals("read"))).isNotEmpty();
+        }
+    }
+
+    @Test
+    void anUndoThatFailsNamesTheValuesThatAreNotBack() throws Exception {
+        try (TestSite site = site(); Ui ui = new Ui(site.host(), "--site", "plant", "ui")) {
+            int write = ui.start("write", Map.of("point", "mode", "values", List.of("2")));
+            ui.answer(write, ui.question(write).get("id"), true, null);
+            assertThat(code(ui.end(write))).isZero();
+            int undo = ui.start("undo", Map.of());
+            Object question = ui.question(undo).get("id");
+            // From now, the device refuses each write.
+            site.absent.addAll(List.of(6, 16));
+            ui.answer(undo, question, true, null);
+            Map<?, ?> last = ui.end(undo).getLast().map();
+            assertThat(last.get("attention")).isEqualTo(true);
+            assertThat(text(last.get("notBack"))).contains("\"before\":[1]");
+        }
+    }
+
+    @Test
+    void theSettingsOfTheSessionGoBackToTheProfile() throws Exception {
+        try (TestSite site = site(); Ui ui = new Ui(site.host(), "--site", "plant", "ui")) {
+            assertThat(text(ui.ok("/api/settings", Map.of("timeout", "7s")).get("origins")))
+                    .contains("\"timeout\":\"session\"", "\"retries\":\"default\"");
+            assertThat(code(ui.end(ui.start("site set", Map.of("site", "plant", "timeout", "7s", "devices",
+                    List.of("1=boiler")))))).isZero();
+            ui.ok("/api/refresh", Map.of());
+            Map<String, Object> info = ui.ok("/api/settings", Map.of("profile", true));
+            assertThat(text(info)).contains("\"timeout\":\"profile\"", "\"timeout\":\"7s\"", "{\"1\":\"boiler\"}");
+        }
+    }
+
+    // ---- the memory
+
+    @Test
+    void theMemoryStaysAndHoldsNoSecret() throws Exception {
+        Path memory = dir.resolve("state/ui.json");
+        try (TestSite site = site()) {
+            try (Ui ui = new Ui(site.host(), "ui")) {
+                ui.ok("/api/settings", Map.of("site", "plant"));
+                ui.ok("/api/memory", Map.of("help", true, "live", "5s", "theme", "dark", "place",
+                        "device/points/setpoint"));
+                for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("live", "3s"),
+                        Map.of("theme", "x"), Map.of("place", "../x"), Map.of("place", "device/points/a\nb"))) {
+                    assertThat(ui.post("/api/memory", wrong).statusCode()).as("" + wrong).isEqualTo(400);
+                }
+                ui.end(ui.start("read", Map.of("points", List.of("setpoint"))));
+            }
+            String text = Files.readString(memory);
+            assertThat(text).contains("\"schema\": \"modbus-ui-memory/1\"", "\"lastSite\": \"plant\"")
+                    .doesNotContain("200", "token");
+            if (Files.getFileStore(memory).supportsFileAttributeView("posix")) {
+                assertThat(java.nio.file.attribute.PosixFilePermissions.toString(
+                        Files.getPosixFilePermissions(memory))).isEqualTo("rw-------");
+            }
+            try (Ui ui = new Ui(site.host(), "ui")) {
+                assertThat(ui.info()).containsEntry("connected", false);
+                assertThat(text(ui.info().get("memory"))).contains("\"help\":true", "\"live\":\"5s\"");
+                assertThat(text(ui.ok("/api/settings", Map.of("site", "plant")).get("memory")))
+                        .contains("\"place\":\"device/points/setpoint\"");
+            }
+        }
+    }
+
+    @Test
+    void aMemoryThatIsNotValidCountsAsEmpty() throws Exception {
+        Path file = Files.createDirectories(dir.resolve("m")).resolve("ui.json");
+        for (String wrong : List.of("{", "[]", "{\"schema\":\"other/1\",\"theme\":\"dark\"}", "x".repeat((1 << 20) + 1))) {
+            Files.writeString(file, wrong);
+            Memory memory = new Memory(file.getParent());
+            assertThat(memory.problem()).isPresent();
+            assertThat(memory.problem()).isEmpty();
+            assertThat(memory.theme()).isEmpty();
+            assertThat(memory.recent()).isEmpty();
+        }
+        // The form before the schema, with a key that somebody added.
+        Files.writeString(file, "{\"theme\":\"dark\",\"password\":\"p1\",\"recent\":[{\"name\":\"a\",\"arguments\":"
+                + "{\"tcp\":\"192.0.2.1\",\"password\":\"p2\"}},{\"name\":\"b\",\"site\":\"../x\"}]}");
+        Memory memory = new Memory(file.getParent());
+        assertThat(memory.problem()).isEmpty();
+        assertThat(memory.theme()).contains("dark");
+        assertThat(memory.recent()).hasSize(1);
+        for (int i = 0; i < 12; i++) {
+            memory.add(Map.of("name", "s" + i, "site", "s" + i), java.time.Instant.EPOCH);
+        }
+        assertThat(memory.recent()).hasSize(Memory.MAX_RECENT);
+        assertThat(Files.readString(file)).doesNotContain("password", "p1", "p2");
+        memory.forget();
+        assertThat(memory.recent()).isEmpty();
+        assertThat(memory.theme()).contains("dark");
     }
 
     // ---- jobs
@@ -502,7 +750,7 @@ class UiTest {
             assertThat(ui.refused("nothing", Map.of(), null).statusCode()).isEqualTo(400);
             assertThat(ui.refused("read", Map.of("file", "x"), null).body()).contains("unknown argument");
             Map<String, Object> line = ui.ok("/api/line", Map.of("operation", "write", "arguments",
-                    Map.of("point", "setpoint", "values", List.of("2 5"))));
+                    Map.of("point", "setpoint", "values", List.of("2 5")), "place", ui.info().get("place")));
             assertThat(line.get("line")).isEqualTo("modbus --site=plant write setpoint '2 5'");
         }
     }
@@ -514,7 +762,7 @@ class UiTest {
             for (int i = 0; i < Jobs.MAX_RUNNING; i++) {
                 all.add(ui.start("watch", Map.of("points", List.of("setpoint"), "poll", "200ms")));
             }
-            assertThat(ui.refused("ping", Map.of(), null).body()).contains("8 jobs run already");
+            assertThat(ui.refused("ping", Map.of(), null).body()).contains("8 tasks run already");
             assertThat(ui.post("/api/settings", Map.of("timeout", "2s")).statusCode()).isEqualTo(409);
             ui.until(all.get(0), e -> e.type().equals("line"));
             for (int job : all) {
@@ -559,7 +807,9 @@ class UiTest {
 
     @Test
     void theEventsOfAJobAreBoundedAndTheImportantOnesStay() {
-        Job job = new Job(1, Operations.find("watch").orElseThrow(), "plant", "modbus watch",
+        Job job = new Job(1, Operations.find("watch").orElseThrow(), "plant", new Desk.Place("plant",
+                "", List.of(), List.of(), List.of(), List.of(), false, java.util.Optional.empty(), 1, 1), 1, true,
+                "modbus watch",
                 "2026-01-01T00:00:00Z", new java.util.concurrent.atomic.AtomicLong(), () -> { });
         job.event("result", "kept");
         for (int i = 0; i < Job.MAX_EVENTS * 2; i++) {
@@ -675,6 +925,18 @@ class UiTest {
             Map<?, ?> report = (Map<?, ?>) all.stream().filter(e -> e.type().equals("file")).map(Event::data)
                     .filter(d -> text(d).contains("checkout.html")).findFirst().orElseThrow();
             assertThat(ui.get("/api/files/" + report.get("id"), ui.key()).body()).contains("Monindo");
+            HttpResponse<byte[]> all1 = ui.http.send(HttpRequest.newBuilder(URI.create(ui.base + "/api/archives/" + job))
+                    .header("Cookie", ui.key()).build(), HttpResponse.BodyHandlers.ofByteArray());
+            List<String> names = new ArrayList<>();
+            try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(all1.body()))) {
+                for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                    names.add(e.getName());
+                }
+            }
+            assertThat(names).containsExactlyInAnyOrder("checkout.html", "checkout.xml");
+            assertThat(ui.get("/api/archives/999", ui.key()).statusCode()).isEqualTo(404);
+            assertThat(ui.get("/api/archives/" + job, null).statusCode()).isEqualTo(401);
         }
     }
 

@@ -1,5 +1,6 @@
 package com.monindo.protocol.modbus.cli.command;
 
+import com.monindo.protocol.modbus.ModbusException;
 import com.monindo.protocol.modbus.UnitId;
 import com.monindo.protocol.modbus.cli.CliException;
 import com.monindo.protocol.modbus.cli.Context;
@@ -92,7 +93,19 @@ public final class UndoCommand extends BaseCommand {
             return skipped == 0 ? ExitCode.SUCCESS.code() : ExitCode.PARTIAL.code();
         }
         Writes.checkFunctions(context, plan, false);
-        SafetyGate.Result result = gate.apply(plan, c -> Writes.send(context, c, false));
+        List<Change> open = new ArrayList<>(plan);
+        SafetyGate.Result result;
+        try {
+            result = gate.apply(plan, c -> {
+                Writes.send(context, c, false);
+                open.remove(c);
+            });
+        } catch (ModbusException e) {
+            // The rest is not sent: a caller that follows the run learns which values are not back.
+            context.progress("not-restored", Map.of("items", open.stream()
+                    .map(c -> Changes.notRestored(c, e.getMessage())).toList()));
+            throw e;
+        }
         Changes.report(this, gate, result, plan);
         return skipped == 0 ? ExitCode.SUCCESS.code() : ExitCode.PARTIAL.code();
     }

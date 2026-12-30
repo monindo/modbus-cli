@@ -4,6 +4,7 @@ import com.monindo.protocol.modbus.cli.ExitCode;
 import com.monindo.protocol.modbus.cli.Host;
 import com.monindo.protocol.modbus.cli.Line;
 import com.monindo.protocol.modbus.cli.Main;
+import com.monindo.protocol.modbus.cli.json.Json;
 import com.monindo.protocol.modbus.cli.json.JsonException;
 import com.monindo.protocol.modbus.cli.json.JsonReader;
 import com.monindo.protocol.modbus.cli.output.Csv;
@@ -52,6 +53,8 @@ final class Jobs implements AutoCloseable {
     private static final Duration STOP_READS = Duration.ofSeconds(10);
     private static final Duration STOP_CHANGES = Duration.ofMinutes(5);
     private static final Duration LOOK = Duration.ofMillis(300);
+    /** How long a change of the site waits for the end of the jobs. */
+    private static final Duration MOVE_WAIT = Duration.ofMinutes(2);
     private static final Duration CHANGE_WAIT = Duration.ofSeconds(10);
     private static final JsonReader.Limits LARGE = new JsonReader.Limits(64 << 20, 64, 20_000_000, 1 << 20);
     private static final int MAX_NOTE = 8192;
@@ -75,6 +78,35 @@ final class Jobs implements AutoCloseable {
     private final Map<Integer, Thread> threads = new HashMap<>();
     private int last;
     private boolean closed;
+    /** Whether the site or the device changes now: nothing starts. */
+    private boolean moving;
+    /** Tells the pages that the place changed. */
+    private Job.Event moved;
+
+    /** The page works on a place that is not open any more. */
+    static final class StaleException extends IllegalStateException {
+        private static final long serialVersionUID = 1;
+
+        StaleException() {
+            super("another page changed the site, the device or its settings. This page shows them now. Nothing was "
+                    + "sent: look at the device, then try again");
+        }
+    }
+
+    /** Jobs work on the device, so the site cannot change. */
+    static final class BlockedException extends IllegalStateException {
+        private static final long serialVersionUID = 1;
+        private final ArrayList<Map<String, Object>> tasks;
+
+        BlockedException(List<Job> jobs) {
+            super("a task works on the open device: stop it before you change the site, the device or a setting");
+            tasks = new ArrayList<>(jobs.stream().map(Job::json).toList());
+        }
+
+        List<Map<String, Object>> tasks() {
+            return List.copyOf(tasks);
+        }
+    }
 
     /** The job that changes a device now, and the targets that a gateway with writes holds. */
     private Job changing;
@@ -92,11 +124,13 @@ final class Jobs implements AutoCloseable {
      * Starts an operation.
      *
      * @param typed what the person typed to confirm, for an operation that needs it at the start
+     * @param number the number of the place that the page shows; needed for each operation on the target or the site
      * @throws IllegalArgumentException for arguments that are not valid
      * @throws IllegalStateException when a limit or another job stops it
      */
-    Job start(Operation op, Map<String, Object> args, Object typed) throws IOException {
+    Job start(Operation op, Map<String, Object> args, Object typed, Object number) throws IOException {
         Desk.Place place = place(op);
+        checkPlace(op, number, place);
         int id;
         synchronized (this) {
             if (closed) {
@@ -120,11 +154,20 @@ final class Jobs implements AutoCloseable {
             if ((replaces || gateway && writes) && !name.equals(typed)) {
                 throw new IllegalArgumentException("type the name " + name + " to confirm");
             }
-            Job job = new Job(id, op, name, CommandLines.shell(shown(op, place, lines, args)),
+            boolean onLine = Boolean.TRUE.equals(args.get(Operations.ON_LINE.name()));
+            int unit = args.get("unit") instanceof Number n ? n.intValue() : place.unit();
+            Job job = new Job(id, op, name, place, unit, op.reach() == Reach.TARGET || onLine, CommandLines.shell(shown(op, place, lines, args)),
                     host.clock().instant().toString(), sequence, this::signal);
             run = new Run(job, lines, place, directory, gateway && writes);
             synchronized (this) {
                 checkRunning();
+                // The place is still the one of the page: a change of the site takes this lock too.
+                if (moving) {
+                    throw new IllegalStateException("the site changes now: try again");
+                }
+                if (op.reach() != Reach.NONE && desk.number() != place.number()) {
+                    throw new StaleException();
+                }
                 reserve(run);
                 jobs.put(id, job);
             }
@@ -157,9 +200,81 @@ final class Jobs implements AutoCloseable {
         return place;
     }
 
+    private static void checkPlace(Operation op, Object number, Desk.Place place) {
+        if (op.reach() != Reach.NONE && !(number instanceof Number n && n.longValue() == place.number())) {
+            throw new StaleException();
+        }
+    }
+
+    /**
+     * Changes the site, the device or a setting, when no job uses the device. A question that is open gets a no.
+     *
+     * @param live the number of the job of the live values of the page, which stops; or {@code null}
+     * @param stop whether the other jobs stop too; the values that they changed are written back first
+     * @param change the change; when it fails, the place stays
+     * @throws BlockedException when jobs use the device, and {@code stop} is false: nothing was stopped
+     * @throws IllegalStateException when a job does not end in time
+     */
+    void move(Object live, boolean stop, Runnable change) {
+        List<Job> running;
+        synchronized (this) {
+            if (moving || closed) {
+                throw new IllegalStateException("the site changes now: try again");
+            }
+            running = jobs.values().stream().filter(j -> busy(j) && j.onDevice()).toList();
+            List<Job> others = running.stream().filter(j -> !j.asking() && !(j.operation().form() == Form.LINES
+                    && live instanceof Number n && n.intValue() == j.id())).toList();
+            if (!others.isEmpty() && !stop) {
+                throw new BlockedException(others);
+            }
+            moving = true;
+        }
+        try {
+            running.forEach(Job::stop);
+            await(running);
+            change.run();
+            synchronized (this) {
+                long n = sequence.incrementAndGet();
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("seq", n);
+                m.put("job", 0);
+                m.put("type", "place");
+                m.put("data", desk.number());
+                moved = new Job.Event(n, "place", Json.write(m, false));
+            }
+        } finally {
+            synchronized (this) {
+                moving = false;
+            }
+        }
+        signal();
+    }
+
+    /** Whether a job works still; true also before its thread starts. Call it with the lock. */
+    private boolean busy(Job job) {
+        return !job.ended() || threads.containsKey(job.id());
+    }
+
+    private synchronized void await(List<Job> running) {
+        long end = System.nanoTime() + MOVE_WAIT.toNanos();
+        while (running.stream().anyMatch(this::busy)) {
+            long left = (end - System.nanoTime()) / 1_000_000;
+            if (left <= 0) {
+                throw new IllegalStateException("a task did not end: the site stays. Look at it in Activity");
+            }
+            try {
+                wait(left);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("ui is stopping", e);
+            }
+        }
+    }
+
     /** The line that a person can copy, without a start. */
-    String line(Operation op, Map<String, Object> args) {
+    String line(Operation op, Map<String, Object> args, Object number) {
         Desk.Place place = place(op);
+        checkPlace(op, number, place);
         return CommandLines.shell(shown(op, place, CommandLines.of(op, args, new Given(null)), args));
     }
 
@@ -178,7 +293,7 @@ final class Jobs implements AutoCloseable {
             checkChanging();
         }
         if (op.name().startsWith("probe") && checking != null) {
-            throw new IllegalStateException("job " + checking.id() + " checks a device: wait for its end");
+            throw new IllegalStateException("task " + checking.id() + " checks a device: wait for its end");
         }
         // Nothing fails from here.
         if (op.effect() == Effect.LONG_CHANGE) {
@@ -194,21 +309,21 @@ final class Jobs implements AutoCloseable {
 
     private void checkRunning() {
         if (jobs.values().stream().filter(j -> !j.ended()).count() >= MAX_RUNNING) {
-            throw new IllegalStateException(MAX_RUNNING + " jobs run already: stop one first");
+            throw new IllegalStateException(MAX_RUNNING + " tasks run already: stop one first");
         }
     }
 
     private void checkHeld(String target) {
         Job gateway = held.get(target);
         if (gateway != null) {
-            throw new IllegalStateException("job " + gateway.id() + " is a gateway that lets its clients write to "
+            throw new IllegalStateException("task " + gateway.id() + " is a gateway that lets its clients write to "
                     + target + ": stop it first");
         }
     }
 
     private void checkChanging() {
         if (changing != null) {
-            throw new IllegalStateException("job " + changing.id() + " (" + changing.operation().title()
+            throw new IllegalStateException("task " + changing.id() + " (" + changing.operation().title()
                     + ") changes a device: wait for its end");
         }
     }
@@ -261,11 +376,6 @@ final class Jobs implements AutoCloseable {
         return jobs.values().stream().anyMatch(j -> !j.ended());
     }
 
-    /** Whether a job works on a serial line: the settings of its client cannot change now. */
-    synchronized boolean busy() {
-        return jobs.values().stream().anyMatch(j -> !j.ended() && j.operation().reach() == Reach.TARGET);
-    }
-
     // ---- events
 
     private void signal() {
@@ -302,10 +412,15 @@ final class Jobs implements AutoCloseable {
             }
             List<Job.Event> found = new ArrayList<>();
             List<Job> all;
+            Job.Event change;
             synchronized (this) {
                 all = List.copyOf(jobs.values());
+                change = moved;
             }
             all.forEach(j -> j.after(after, found));
+            if (change != null && change.sequence() > after) {
+                found.add(change);
+            }
             if (!found.isEmpty()) {
                 found.sort(java.util.Comparator.comparingLong(Job.Event::sequence));
                 return found.size() > max ? found.subList(0, max) : found;
@@ -337,6 +452,10 @@ final class Jobs implements AutoCloseable {
         } finally {
             release(job);
             job.state(code == 0 || code == ExitCode.PARTIAL.code() ? "done" : "failed", code);
+            synchronized (this) {
+                // A change of the site waits for the end of the job, which is now.
+                notifyAll();
+            }
         }
     }
 
@@ -480,7 +599,7 @@ final class Jobs implements AutoCloseable {
                 }
                 if (!told) {
                     told = true;
-                    job.event("note", "waiting: another job uses the serial line");
+                    job.event("note", "waiting: another task uses the serial line");
                 }
             }
         }
@@ -575,6 +694,9 @@ final class Jobs implements AutoCloseable {
         AtomicLong before = new AtomicLong(System.nanoTime() - FAST);
         return m -> {
             Object kind = m.get("kind");
+            if ("not-restored".equals(kind) && m.get("items") instanceof List<?> l) {
+                job.notBack(l);
+            }
             if ("scan".equals(kind) || "poll".equals(kind)) {
                 long now = System.nanoTime();
                 if (now - before.get() < FAST) {
@@ -622,8 +744,9 @@ final class Jobs implements AutoCloseable {
         }
         try {
             Object doc = JsonReader.read(text, LARGE);
-            if (doc instanceof Map<?, ?> m && m.get("notRestored") instanceof List<?> l && !l.isEmpty()) {
-                job.attention(true);
+            if (doc instanceof Map<?, ?> m && (m.containsKey("notRestoredItems") ? m.get("notRestoredItems")
+                    : m.get("notRestored")) instanceof List<?> l && !l.isEmpty()) {
+                job.notBack(l);
             }
             job.event("result", doc);
         } catch (JsonException e) {

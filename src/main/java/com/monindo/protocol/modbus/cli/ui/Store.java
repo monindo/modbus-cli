@@ -12,6 +12,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -111,6 +112,11 @@ final class Store implements AutoCloseable {
 
     synchronized Optional<Entry> find(String id) {
         return Optional.ofNullable(files.get(id));
+    }
+
+    /** The files of a job. */
+    synchronized List<Entry> of(int job) {
+        return files.values().stream().filter(e -> job > 0 && e.job() == job).toList();
     }
 
     /** Forgets the files of a job and deletes its directory. */

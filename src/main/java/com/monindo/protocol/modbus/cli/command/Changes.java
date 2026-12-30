@@ -1,5 +1,6 @@
 package com.monindo.protocol.modbus.cli.command;
 
+import com.monindo.protocol.modbus.cli.output.Text;
 import com.monindo.protocol.modbus.cli.safety.Change;
 import com.monindo.protocol.modbus.cli.safety.SafetyGate;
 import java.util.LinkedHashMap;
@@ -24,6 +25,16 @@ final class Changes {
         m.put("items", c.after().isEmpty() ? null : c.after());
         m.put("request", c.fields().isEmpty() ? null : c.fields());
         m.put("summary", c.summary());
+        return m;
+    }
+
+    /** A write that should have put a value back, and why it did not. */
+    static Map<String, Object> notRestored(Change c, String why) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("target", c.table().map(t -> t.label() + ":").orElse("") + (c.address().isPresent()
+                ? c.address().getAsInt() : "") + " of unit " + c.unit());
+        m.put("before", c.after());
+        m.put("reason", Text.oneLine(String.valueOf(why)));
         return m;
     }
 

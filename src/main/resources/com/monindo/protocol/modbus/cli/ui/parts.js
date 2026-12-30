@@ -1,7 +1,7 @@
 // The pieces that the views share: panes, chips, notes of the help, tables, trends, the fields and the result of a task.
 import icons from './icons.js';
 import { TERMS, advice, settingFor } from './help.js';
-import { cancel, ended, go, last, operation, post, say, settings, start, state, jobs, texts, upload, filled } from './core.js';
+import { cancel, deviceName, ended, go, last, operation, post, say, settings, start, state, jobs, texts, upload, filled } from './core.js';
 import { age, clock, safe, show, size } from './format.js';
 
 const { h, computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } = Vue;
@@ -59,7 +59,7 @@ const Term = {
         onFocus: e => { if (e.target.matches(':focus-visible')) open.value = true; },
         onBlur: e => { if (!e.relatedTarget?.closest?.('.term-note')) open.value = false; },
       }, icon('info', { size: 15 })),
-      default: () => h('div', { class: 'term-note', role: 'note', tabindex: -1 }, [h('strong', TERMS[p.id][0]), TERMS[p.id][1].map((x, i) => h('p', { key: i }, x))]),
+      default: () => h('div', { class: 'term-note', role: 'note', tabindex: -1 }, [h('strong', TERMS[p.id][0]), TERMS[p.id][1].map((x, i) => h('p', { key: i }, x)), TERMS[p.id][2] ? h('p', ['Example: ', TERMS[p.id][2]]) : null]),
     });
   },
 };
@@ -319,11 +319,17 @@ const HEADS = {
   130: ['quiet', 'stopped', 'Stopped before the end.'], 143: ['quiet', 'stopped', 'Stopped before the end.'],
 };
 
+/** The state of a task in one word, with its kind of chip. */
+export function stateWord(j) {
+  if (!ended(j)) return ['busy', j.state === 'asking' ? 'asks you' : j.state === 'stopping' ? 'stops' : /^waiting/.test(j.notes.at(-1) || '') ? 'waits' : 'runs'];
+  return { 0: ['ok', 'ended'], 5: ['quiet', 'not sent'], 6: ['warning', 'in part'], 130: ['quiet', 'stopped'], 143: ['quiet', 'stopped'] }[j.code] || ['error', 'failed'];
+}
+
 /** The state of a job, for a check of the page: none, running, asking, stopping, done or failed. */
 export const stateOf = j => (!j ? 'none' : !ended(j) ? j.state : j.code === 0 || (j.code === 6 && (j.result !== undefined || j.files.length > 0)) ? 'done' : 'failed');
 
 /** Says that a job has more events than the command keeps for the page. */
-export const older = j => (j.dropped ? h('p', { class: 'hint' }, `After a reload, the page does not show the first ${j.dropped} events of this job.`) : null);
+export const older = j => (j.dropped ? h('p', { class: 'hint' }, `After a reload, the page does not show the first ${j.dropped} events of this task.`) : null);
 
 /** A setting that is missing, asked where it is needed. It applies to the session. */
 export const Ask = {
@@ -360,10 +366,9 @@ export function outcome(j, { summary } = {}) {
     const spent = state.now - j.started;
     const share = p && p.total ? Math.min(100, p.done / p.total * 100) : null;
     const left = share > 3 && spent > 2000 ? spent / share * (100 - share) : null;
-    const word = j.state === 'asking' ? 'waits' : j.state === 'stopping' ? 'stops' : 'runs';
     const sentence = j.state === 'asking' ? 'Waits for your answer.' : [age(spent), p ? `${p.at || ''} · ${p.done} of ${p.total}${p.found ? ` · ${p.found} found` : ''}${left ? ` · about ${age(left)} left` : ''}` : ''].filter(x => x).join(' ');
     return h('div', { class: 'outcome', role: 'status' }, [
-      h('div', { class: 'outcome-line' }, [chip('busy', word), h('span', { class: 'num' }, sentence), h(V.VSpacer),
+      h('div', { class: 'outcome-line' }, [chip(...stateWord(j)), h('span', { class: 'num' }, sentence), h(V.VSpacer),
         button('Stop', () => cancel(j), { name: 'stop', disabled: j.state === 'stopping' })]),
       share !== null ? h(V.VProgressLinear, { modelValue: share, color: 'accent', height: 4, 'aria-label': 'Progress' }) : null,
       said.length ? h('ul', { class: 'notes' }, said.slice(-3).map((n, i) => h('li', { key: i }, safe(n)))) : null,
@@ -397,11 +402,12 @@ export function outcome(j, { summary } = {}) {
 }
 
 const SAVE = { csv: 'Save CSV', json: 'Save JSON', html: 'Save report', xml: 'Save JUnit' };
-/** The "Save …" buttons of the files of a job. */
-export const saves = j => (j?.files.length ? h('div', { class: 'actions' }, j.files.map(f => h(V.VBtn, {
+/** The "Save …" buttons of the files of a job, and all of them as one archive. */
+export const saves = j => (j?.files.length ? h('div', { class: 'actions' }, [j.files.map(f => h(V.VBtn, {
   key: f.id, class: 'save', href: '/api/files/' + encodeURIComponent(f.id), download: '', variant: 'outlined', size: 'small',
   title: j.operation === 'watch' ? safe(f.name) : `${safe(f.name)}, ${size(f.size)}`,
-}, () => [icon('download', { start: true }), SAVE[f.name.split('.').pop()] || `Save ${safe(f.name)}`]))) : null);
+}, () => [icon('download', { start: true }), SAVE[f.name.split('.').pop()] || `Save ${safe(f.name)}`])),
+  j.files.length > 1 ? h(V.VBtn, { class: 'save', href: '/api/archives/' + j.id, download: '', variant: 'outlined', size: 'small' }, () => [icon('download', { start: true }), `Save all ${j.files.length} as one archive`]) : null]) : null);
 
 /** The messages of a job. */
 export const notes = (j, all = false) => {
@@ -420,7 +426,7 @@ export const CommandLine = {
     const load = async () => {
       try {
         const found = [];
-        for (const name of [p.name, ...p.also]) found.push((await post('/api/line', { operation: name, arguments: p.args() })).line);
+        for (const name of [p.name, ...p.also]) found.push((await post('/api/line', { operation: name, arguments: p.args(), place: state.info.place })).line);
         lines.value = found;
         problem.value = null;
       } catch (e) {
@@ -572,12 +578,12 @@ export function field(name, a, { label, hint, about, onEnter, key = '' } = {}) {
     case 'FILE':
       return h('div', { class: 'file-field' }, [
         h(V.VSelect, { ...bind(values, a.name), ...common, clearable: !a.required, noDataText: 'No file yet: upload one',
-          items: known().map(f => ({ title: `${safe(f.name)}${f.job ? ` (job ${f.job})` : ''}`, value: f.id })) }),
+          items: known().map(f => ({ title: `${safe(f.name)}${f.job ? ` (task ${f.job})` : ''}`, value: f.id })) }),
         choose('Upload…', f => { values[a.name] = f.id; }),
       ]);
     case 'INTEGER':
       return h(V.VTextField, { ...bind(values, a.name), ...common, inputmode: 'numeric',
-        placeholder: a.name === 'unit' ? String(state.info.unit) : undefined, persistentPlaceholder: a.name === 'unit',
+        ...(a.name === 'unit' ? { placeholder: ['connect', 'site add'].includes(name) ? '1' : String(state.info.unit), persistentPlaceholder: true } : {}),
         rules: [v => !v || (/^\d{1,9}$/.test(String(v).trim()) && Number(v) >= (a.min ?? 0) && (a.max === null || Number(v) <= a.max)) || `${a.min ?? 0} to ${a.max}`] }, side);
     default:
       return h(V.VTextField, { ...bind(values, a.name), ...common }, {
@@ -631,6 +637,17 @@ export const NameDialog = {
   },
 };
 
+/** The target of a request for a person: the device, and the site where a wrong one is a risk. */
+export const targetName = () => deviceName() + (state.info.profile ? ` · site ${state.info.profile}` : '');
+
+/** Values that a task did not put back. The block stays on each view until the person says that they read it. */
+export const attention = () => jobs.filter(j => j.attention && j.notBack.length).map(j => h('section', { key: 'attention-' + j.id, class: 'pane pane-error', role: 'alert', 'data-attention': j.id }, [
+  h('h2', [icon('bad'), `A value is not back on ${safe(j.site ? `unit ${j.unit} of site ${j.site}` : j.device)}`]),
+  h('p', 'Write these values yourself now.'),
+  rows('Values that are not back', ['Target', 'Value to write back', 'Why'], j.notBack.map(x => [h('span', { class: 'mono' }, safe(x.target ?? x)), h('strong', show(x.before)), show(x.reason)])),
+  h('div', { class: 'actions' }, [saves(j), button('I read it', () => post('/api/jobs/read', { job: j.id }).then(() => { j.attention = false; }).catch(e => say(e.message, true)), { kind: 'flat' })]),
+]));
+
 /** Starts an operation with these arguments. Shows an error; gives the job, or null. */
 export async function begin(name, args = {}, typed = null) {
   try {
@@ -681,10 +698,12 @@ export const Task = {
       const op = operation(p.name);
       const j = p.job ? p.job() : last(p.name);
       const change = op.effect.endsWith('CHANGE');
-      if (op.target && !state.info.connected) return note('info', 'Open a device first.', [button('Site', () => go('connect'))]);
+      if (op.target && !state.info.connected) return note('info', 'Open a device first.', [button('Site', () => go('site'))]);
       if (change && locked(p.name)) return lockLine(p.name);
       const fixed = Object.keys(p.fixed?.() || {});
-      const other = op.args.map(a => a.name).filter(n => !p.main.includes(n) && !p.hide.includes(n) && !fixed.includes(n));
+      const other = op.args.map(a => a.name).filter(n => !p.main.includes(n) && !p.hide.includes(n) && !fixed.includes(n)
+        // The device of the bar has one unit. Only a form for a typed address asks for another one.
+        && !(n === 'unit' && op.target && p.formKey !== 'address'));
       const active = j && !ended(j);
       const options = { labels: p.labels, hints: p.hints, about: p.about, onEnter: go1, key: p.formKey };
       return h('div', { class: ['task', p.row && 'task-row'], 'data-operation': p.name, 'data-state': stateOf(j), 'data-code': j?.code ?? '', 'data-job': j?.id ?? '' }, [

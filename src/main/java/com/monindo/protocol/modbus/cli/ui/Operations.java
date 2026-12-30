@@ -157,7 +157,7 @@ public final class Operations {
             arg("certificates", Kind.TLS, "--tls-files", "Certificates"), UNIT, TIMEOUT, RETRIES, REGISTER_WRITES,
             flag("readOnly", "--read-only", "Read-only"));
     /** Not a command: the arguments of a device that the person types in the page. The desk uses it. */
-    static final Operation CONNECT = new Operation("connect", "connect", "Connect to a device", List.of(), Effect.LOCAL,
+    static final Operation CONNECT = new Operation("connect", "site", "Connect to a device", List.of(), Effect.LOCAL,
             Reach.NONE, Form.TEXT, false, false, "Give one address, or a serial port in the options", DEVICE);
 
     private static final String TYPES = "bool int16 uint16 int32 uint32 int64 uint64 float32 float64 string";
@@ -190,23 +190,25 @@ public final class Operations {
     private static final Arg SKILLS = list("skills", null, "Skills").hint("Empty: all");
     private static final Arg SKILLS_FORCE = flag("force", "--force", "Also replace or delete changed files");
     private static final Arg PREVIEW = flag("preview", "--dry-run", "Preview only");
+    private static final Arg DESCRIPTION = text("description", "--description", "Description")
+            .hint("One line, at most 200 characters");
     private static final Arg SITE = text("site", null, "Site").need();
 
     /** Every operation, in the order of the views. */
     public static final List<Operation> ALL = List.of(
             // Device
-            read("doctor", "device", "Check the connection", "Settings, certificates, connection and one read").only(),
+            read("doctor", "checks", "Check the setup", "Settings, certificates, connection and one read").only(),
             read("ping", "device", "Answer time", "Time reads of holding register 0",
                     integer("count", "--count", "Reads", 1, 100)).build(),
             read("identify", "device", "Identify", "Vendor, product and revision").build(),
-            read("scan units", "connect", "Find units", "Read register 0 of each unit id",
+            read("scan units", "site", "Find units", "Read register 0 of each unit id",
                     text("units", "--units", "Units").initial("1-10"), pause()).build(),
-            read("survey", "connect", "Survey", "Find the units, identify them and make a report",
+            read("survey", "site", "Site report", "Find the units, identify them and make a report",
                     text("units", "--units", "Units").initial("1-10"),
                     flag("addresses", "--addresses", "Also scan the addresses"),
                     integer("to", "--to", "Last address", 0, 65535), result("report", "--report", "survey.html",
                             "HTML report")).build(),
-            read("audit health", "connect", "Line quality", "Lost answers and answer times of each unit",
+            read("audit health", "site", "Line quality", "Lost answers and answer times of each unit",
                     text("units", "--units", "Units"), integer("count", "--count", "Reads of each unit", 1, 1000))
                     .build(),
             // Points
@@ -247,7 +249,7 @@ public final class Operations {
             // Point map
             site("map check", "map", "Check a map", Effect.READ, Reach.NONE, Form.JSON, "Problems with their lines",
                     file("file", null, "Point map (CSV)").need()),
-            site("map diff", "map", "Compare two maps", Effect.READ, Reach.NONE, Form.JSON, "Added, removed, changed",
+            site("map diff", "compare", "Compare two maps", Effect.READ, Reach.NONE, Form.JSON, "Added, removed, changed",
                     file("old", null, "Old map").need(), file("new", null, "New map").need()),
             site("map import", "map", "Use a map", Effect.LOCAL, Reach.SITE, Form.JSON,
                     "Replace the point map of the site", file("file", null, "Point map (CSV)").need()),
@@ -272,14 +274,14 @@ public final class Operations {
                     integer("function", null, "Function code", 1, 127).need(),
                     text("data", null, "Data").hint("Hexadecimal"))),
             // Checks
-            read("probe", "checks", "Check the reads", "Each read function, on a test bench",
+            read("probe", "conformance", "Check the reads", "Each read function, on a test bench",
                     list("ranges", "--range", "Also read").hint("Such as hr:0-99"),
                     text("record", "--file-record", "File record").hint("Such as 4:0:2"),
                     integer("fifo", "--fifo", "Queue at address", 0, 65535),
                     result("report", "--file", "probe.json", "Report").initial("true")).only(),
-            new Operation("probe-write plan", "checks", "Points that can be written", List.of("probe-write"),
+            new Operation("probe-write plan", "conformance", "Points that can be written", List.of("probe-write"),
                     Effect.READ, Reach.TARGET, Form.JSON, true, false, "It sends nothing", List.of(UNIT)),
-            new Operation("probe-write", "checks", "Check the writes", List.of("probe-write"), Effect.LONG_CHANGE,
+            new Operation("probe-write", "conformance", "Check the writes", List.of("probe-write"), Effect.LONG_CHANGE,
                     Reach.TARGET, Form.JSON, true, true, "The values change several times, then go back. On a test "
                             + "bench only", List.of(UNIT, list("points", "--point", "Points"),
                             list("ranges", "--range", "Ranges").hint("Such as hr:10-11"),
@@ -296,23 +298,23 @@ public final class Operations {
                             result("report", "--report", "checkout.html", "HTML report").initial("true"),
                             result("junit", "--junit", "checkout.xml", "JUnit file"))),
             // Servers
-            new Operation("sim", "servers", "Simulator", List.of("sim"), Effect.SERVER, Reach.SITE, Form.TEXT, false,
+            new Operation("sim", "simulate", "Simulated device", List.of("sim"), Effect.SERVER, Reach.SITE, Form.TEXT, false,
                     false, "Be a device: a boiler room, a file, the point map or a snapshot", List.of(UNIT,
                             file("file", "--file", "Simulation file (YAML)"),
                             flag("map", "--map", "The point map of the site"),
                             file("from", "--from", "Snapshot"), LISTEN, ALLOW_FROM, ALLOW_WRITE, SERVER_TLS,
                             ALLOW_ROLE, ON_LINE, DURATION)),
-            new Operation("serve check", "servers", "Check a configuration", List.of("serve", "--check"),
+            new Operation("serve check", "simulate", "Check a configuration", List.of("serve", "--check"),
                     Effect.LOCAL, Reach.SITE, Form.JSON, false, false, "Read each source once. This starts its "
                             + "programs", List.of(UNIT, arg("config", Kind.SERVE, null, "Configuration").need())),
-            new Operation("serve", "servers", "Serve values", List.of("serve"), Effect.SERVER, Reach.SITE, Form.TEXT,
+            new Operation("serve", "simulate", "Serve a configuration", List.of("serve"), Effect.SERVER, Reach.SITE, Form.TEXT,
                     false, false, "Publish values of programs, files and HTTP. This starts its programs", List.of(
                             UNIT, arg("config", Kind.SERVE, null, "Configuration").need(), LISTEN, ALLOW_FROM,
                             ALLOW_WRITE, SERVER_TLS, ALLOW_ROLE, ON_LINE, DURATION,
                             flag("reload", "--watch-config", "Load the file again when it changes"),
                             text("metrics", "--metrics", "Metrics on").hint("Address and port. No authentication"),
                             list("metricsFrom", "--metrics-allow-from", "Clients that may read the metrics"))),
-            new Operation("gateway run", "servers", "Gateway", List.of("gateway", "run"), Effect.SERVER, Reach.TARGET,
+            new Operation("gateway run", "simulate", "Gateway", List.of("gateway", "run"), Effect.SERVER, Reach.TARGET,
                     Form.TEXT, true, false, "Forward TCP clients to the current target", List.of(
                             text("units", "--units", "Units").need().initial("1-10"), LISTEN, ALLOW_FROM, ALLOW_WRITE,
                             arg("listenTls", Kind.TLS, "--listen-tls", "Certificates"), ALLOW_ROLE, DURATION)),
@@ -320,11 +322,13 @@ public final class Operations {
             site("site list", "settings", "Sites", Effect.READ, Reach.NONE, Form.JSON, "The saved sites"),
             site("site show", "settings", "Site", Effect.READ, Reach.NONE, Form.JSON, "The settings of a site", SITE),
             site("site add", "settings", "Add a site", Effect.LOCAL, Reach.NONE, Form.JSON, "Save a target", withTarget(SITE,
-                    flag("force", "--force", "Replace the site"))),
-            site("site set", "settings", "Save the settings", Effect.LOCAL, Reach.NONE, Form.JSON,
-                    "The rest of the profile stays", SITE, UNIT, TIMEOUT, RETRIES, REGISTER_WRITES),
+                    DESCRIPTION, flag("force", "--force", "Replace the site"))),
+            site("site set", "site", "Save the settings", Effect.LOCAL, Reach.NONE, Form.JSON,
+                    "The rest of the profile stays", SITE, UNIT, TIMEOUT, RETRIES, REGISTER_WRITES, DESCRIPTION,
+                    list("devices", "--device", "Names of units").hint("Such as 2=meter")),
             site("site use", "settings", "Make default", Effect.LOCAL, Reach.NONE, Form.JSON,
-                    "The commands use it without --site", SITE),
+                    "The commands use it without --site", text("site", null, "Site"),
+                    flag("none", "--none", "No default site")),
             site("site remove", "settings", "Remove a site", Effect.LOCAL, Reach.NONE, Form.JSON,
                     "Delete the profile", SITE),
             site("tls cert", "settings", "Test certificates", Effect.LOCAL, Reach.NONE, Form.JSON,
@@ -417,10 +421,10 @@ public final class Operations {
         return new Arg(name, kind, option, label, false, List.of(), null, null, null, null);
     }
 
-    private static Arg[] withTarget(Arg first, Arg last) {
+    private static Arg[] withTarget(Arg first, Arg... last) {
         List<Arg> all = new ArrayList<>(List.of(first));
         all.addAll(DEVICE);
-        all.add(last);
+        all.addAll(List.of(last));
         return all.toArray(Arg[]::new);
     }
 

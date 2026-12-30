@@ -114,6 +114,8 @@ class ServerTest {
                 "points: [{name: a, address: \"ir:0\", toggle: 1s}]",
                 "points: [{name: a, address: \"ir:0\", value: 1, count: {step: 1, every: 1s}}]",
                 "points: [{name: a, address: \"ir:0\", wave: {min: 1, max: 2}}]",
+                "points: [{name: a, address: \"ir:0\", wave: {min: 1, max: 1e999999999, period: 1s}}]",
+                "points: [{name: a, address: \"ir:0\", count: {step: 1e-999999999, every: 1s}}]",
                 "points: [{name: a, address: \"zz\"}]",
                 "points: [{name: a, address: \"ir:0\", colour: red}]"}) {
                 site.file("bad.yaml", bad);

@@ -41,6 +41,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * The HTTP server of {@code modbus ui}: the page and its API, on a loopback address only.
@@ -121,7 +123,7 @@ public final class UiServer implements AutoCloseable {
     /** Puts the names and the accent of the brand into a page or a picture. */
     private static byte[] branded(byte[] file) {
         Brand b = Brand.get();
-        return new String(file, StandardCharsets.UTF_8).replace("{{company}}", b.name("company"))
+        return new String(file, StandardCharsets.UTF_8).replace("{{vendor}}", b.name("vendor"))
                 .replace("{{tool}}", b.name("tool")).replace("{{accent}}", b.colour(false, "accent"))
                 .getBytes(StandardCharsets.UTF_8);
     }
@@ -291,8 +293,7 @@ public final class UiServer implements AutoCloseable {
                 return;
             }
             if (!authenticated(ex)) {
-                page(ex, 401, "The key of the session is missing or not valid. Open the address that modbus ui "
-                        + "printed: it holds the key.");
+                noKey(ex);
                 return;
             }
             used = System.nanoTime();
@@ -315,13 +316,18 @@ public final class UiServer implements AutoCloseable {
         }
     }
 
+    private static void noKey(HttpExchange ex) throws IOException {
+        page(ex, 401, "Open the address that <code>modbus ui</code> printed in the terminal. It holds the key. A new "
+                + "start gives a new key.", "", "This browser has no key for the session");
+    }
+
     /**
      * Sets the cookie, then lets the browser go to the page by itself: after a redirect from a local file, a browser
      * does not send a strict cookie.
      */
     private void enter(HttpExchange ex, String given) throws IOException {
         if (!same(given, token)) {
-            page(ex, 401, "The key is not valid. Open the address that modbus ui printed.");
+            noKey(ex);
             return;
         }
         Path file = opener;
@@ -330,7 +336,7 @@ public final class UiServer implements AutoCloseable {
             Files.deleteIfExists(file);
         }
         ex.getResponseHeaders().set("Set-Cookie", COOKIE + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
-        page(ex, 200, "Loading…", "<meta http-equiv=\"refresh\" content=\"0;url=/\">");
+        page(ex, 200, "Loading…", "<meta http-equiv=\"refresh\" content=\"0;url=/\">", null);
     }
 
     private void get(HttpExchange ex, String path, String query) throws IOException {
@@ -351,9 +357,12 @@ public final class UiServer implements AutoCloseable {
             case "/api/operations" -> json(ex, 200, Map.of("operations", Operations.ALL.stream().map(Operation::json)
                     .toList(), "connect", Operations.CONNECT.json()));
             case "/api/events" -> events(ex, query);
+            case "/api/sites" -> json(ex, 200, desk.choices());
             default -> {
                 if (path.startsWith("/api/files/")) {
                     download(ex, path.substring("/api/files/".length()));
+                } else if (path.matches("/api/archives/[0-9]{1,9}")) {
+                    archive(ex, Integer.parseInt(path.substring("/api/archives/".length())));
                 } else {
                     page(ex, 404, "Not found.");
                 }
@@ -402,6 +411,10 @@ public final class UiServer implements AutoCloseable {
             answer(ex, path, request);
         } catch (IllegalArgumentException | CliException e) {
             error(ex, 400, Text.oneLine(e.getMessage()));
+        } catch (Jobs.BlockedException e) {
+            json(ex, 409, Map.of("error", e.getMessage(), "tasks", e.tasks()));
+        } catch (Jobs.StaleException e) {
+            json(ex, 409, Map.of("error", e.getMessage(), "stale", true));
         } catch (IllegalStateException e) {
             error(ex, 409, Text.oneLine(e.getMessage()));
         }
@@ -410,8 +423,9 @@ public final class UiServer implements AutoCloseable {
     private void answer(HttpExchange ex, String path, Map<String, Object> request) throws IOException {
         switch (path) {
             case "/api/jobs" -> json(ex, 200, jobs.start(operation(request), arguments(request),
-                    request.get("typed")).json());
-            case "/api/line" -> json(ex, 200, Map.of("line", jobs.line(operation(request), arguments(request))));
+                    request.get("typed"), request.get("place")).json());
+            case "/api/line" -> json(ex, 200, Map.of("line", jobs.line(operation(request), arguments(request),
+                    request.get("place"))));
             case "/api/jobs/cancel" -> {
                 job(request).stop();
                 json(ex, 200, Map.of("stopping", true));
@@ -425,21 +439,20 @@ public final class UiServer implements AutoCloseable {
                 json(ex, 200, Map.of("answered", true));
             }
             case "/api/jobs/read" -> {
-                job(request).attention(false);
+                job(request).read();
                 json(ex, 200, Map.of("read", true));
             }
             case "/api/settings" -> {
-                checkFree();
-                desk.change(request);
+                move(request, () -> desk.change(request));
                 json(ex, 200, info());
             }
             case "/api/connect" -> {
-                checkFree();
-                desk.connect(arguments(request));
+                Map<String, Object> given = arguments(request);
+                move(request, () -> desk.connect(given));
                 json(ex, 200, info());
             }
-            case "/api/theme" -> {
-                desk.theme(String.valueOf(request.get("theme")));
+            case "/api/memory" -> {
+                desk.keep(request);
                 json(ex, 200, Map.of("saved", true));
             }
             case "/api/forget" -> {
@@ -448,7 +461,7 @@ public final class UiServer implements AutoCloseable {
             }
             case "/api/quit" -> {
                 if (jobs.active() && !Boolean.TRUE.equals(request.get("jobs"))) {
-                    throw new IllegalStateException("jobs run: say that they can stop too");
+                    throw new IllegalStateException("tasks run: say that they can stop too");
                 }
                 json(ex, 200, Map.of("stopping", true));
                 reaper.schedule(() -> stop.run(), LAST_ANSWER_MILLIS, TimeUnit.MILLISECONDS);
@@ -461,11 +474,8 @@ public final class UiServer implements AutoCloseable {
         }
     }
 
-    private void checkFree() {
-        if (jobs.busy()) {
-            throw new IllegalStateException("a job works on the current target: stop it before you change the "
-                    + "target or its settings");
-        }
+    private void move(Map<String, Object> request, Runnable change) {
+        jobs.move(request.get("live"), Boolean.TRUE.equals(request.get("stop")), change);
     }
 
     private static Operation operation(Map<String, Object> request) {
@@ -487,7 +497,7 @@ public final class UiServer implements AutoCloseable {
     }
 
     private Job job(Map<String, Object> request) {
-        return jobs.find(request.get("job")).orElseThrow(() -> new IllegalArgumentException("unknown job"));
+        return jobs.find(request.get("job")).orElseThrow(() -> new IllegalArgumentException("unknown task"));
     }
 
     private void upload(HttpExchange ex, String query, String type) throws IOException {
@@ -521,6 +531,25 @@ public final class UiServer implements AutoCloseable {
                 .mapToObj(c -> String.valueOf((char) c)).collect(Collectors.joining());
         ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + name + "\"");
         send(ex, 200, "application/octet-stream", Files.readAllBytes(e.get().path()));
+    }
+
+    /** Sends the files of a job as one archive. */
+    private void archive(HttpExchange ex, int job) throws IOException {
+        List<Store.Entry> files = store.of(job);
+        if (files.isEmpty()) {
+            page(ex, 404, "The files are not there any more.");
+            return;
+        }
+        ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"modbus-task-" + job + ".zip\"");
+        ex.getResponseHeaders().set("Content-Type", "application/zip");
+        ex.sendResponseHeaders(200, 0);
+        try (ZipOutputStream out = new ZipOutputStream(ex.getResponseBody())) {
+            for (Store.Entry f : files) {
+                out.putNextEntry(new ZipEntry(f.name()));
+                Files.copy(f.path(), out);
+                out.closeEntry();
+            }
+        }
     }
 
     // ---- events
@@ -612,23 +641,24 @@ public final class UiServer implements AutoCloseable {
     }
 
     private static String title() {
-        return Brand.get().name("tool") + " · " + Brand.get().name("company");
+        return Brand.get().name("tool") + " · " + Brand.get().name("vendor");
     }
 
     private static void page(HttpExchange ex, int status, String message) throws IOException {
-        page(ex, status, message, "");
+        page(ex, status, message, "", null);
     }
 
     /** A small page with the name of the product. It loads nothing. The message is text of this program. */
-    private static void page(HttpExchange ex, int status, String message, String head) throws IOException {
+    private static void page(HttpExchange ex, int status, String message, String head, String heading)
+            throws IOException {
         Brand b = Brand.get();
         String nonce = nonce();
         ex.getResponseHeaders().set("Content-Security-Policy", policy(nonce));
         send(ex, status, TYPES.get("html"), ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + title()
                 + "</title>" + head + "<style nonce=\"" + nonce + "\">" + b.style() + "</style></head><body><header>"
-                + "<span class=\"company\">" + b.name("company") + "</span> <span class=\"tool\">" + b.name("tool")
-                + "</span></header><p>" + message + "</p></body></html>\n").getBytes(StandardCharsets.UTF_8));
+                + "<span class=\"company\">" + b.name("vendor") + "</span> <span class=\"tool\">" + b.name("tool")
+                + "</span></header>" + (heading == null ? "" : "<h1>" + heading + "</h1>") + "<p>" + message + "</p></body></html>\n").getBytes(StandardCharsets.UTF_8));
     }
 
     private static void error(HttpExchange ex, int status, String message) throws IOException {

@@ -1,6 +1,6 @@
 // The points of the map with their live values, the detail of a point with its write, and reads by address.
 import { advice } from '../help.js';
-import { cancel, ended, go, jobs, keyOf, say, start, state, values, version } from '../core.js';
+import { cancel, ended, go, jobs, keep, keyOf, say, start, state, values, version } from '../core.js';
 import { address, age, clock, millis, reference, safe, show } from '../format.js';
 import { bind, button, cell, chip, detail, empty, facts, form, Grid, lockLine, locked, noDetail, outcome, pane, spark, split, task, todo, Trend } from '../parts.js';
 
@@ -8,13 +8,25 @@ const { h, computed, onMounted, reactive, watch } = Vue;
 const V = Vuetify.components;
 const MAX = 1000;
 /** What the tab shows: the filter, the interval of Live, and the point or the address that is open. */
-export const view = reactive({ filter: '', every: '1s', table: null, point: null, at: null, reads: null, typed: null, typedJob: null, busy: false });
+export const view = reactive({ filter: '', table: null, at: null, reads: null, typed: null, typedJob: null, busy: false });
 const wrote = reactive({});
 export const EVERY = ['500ms', '1s', '2s', '5s', '10s', '30s', '1m'];
 
 // ---- live values
 
-export const liveJob = () => jobs.find(j => j.id === Number(sessionStorage.getItem('live')) && j.operation === 'watch' && j.device === state.info.name);
+export const liveJob = () => {
+  const kept = sessionStorage.getItem('live') || '';
+  const mine = j => j.operation === 'watch' && j.device === state.info.name && j.unit === state.info.unit;
+  if (!kept.startsWith('>')) return jobs.find(j => j.id === Number(kept) && mine(j));
+  // The page loaded again before it knew the number of the task that it started: it is the first one after this number.
+  const found = jobs.find(j => j.id > Number(kept.slice(1)) && mine(j));
+  if (found) sessionStorage.setItem('live', found.id);
+  return found;
+};
+/** The interval of Live stays for the next start. */
+export const setEvery = v => { state.live = v; keep({ live: v }); };
+/** The time of the newest value of the open device, or null. */
+export const readAt = () => { void version.value; let t = 0; for (const p of state.info.points) t = Math.max(t, values.get(keyOf(p.unit, p.name))?.time || 0); return t || null; };
 export const liveOn = () => { const j = liveJob(); return Boolean(j && !ended(j)); };
 
 const list = computed(() => {
@@ -36,8 +48,9 @@ async function ask(name, more) {
 export async function setLive(on) {
   const job = liveJob();
   if (!on) { if (job && !ended(job)) cancel(job); return; }
-  const j = await ask('watch', { poll: view.every });
-  if (j) sessionStorage.setItem('live', j.id);
+  sessionStorage.setItem('live', '>' + Math.max(0, ...jobs.map(j => j.id)));
+  const j = await ask('watch', { poll: state.live });
+  if (j) sessionStorage.setItem('live', j.id); else sessionStorage.removeItem('live');
 }
 
 /** Reads the points of the list once. */
@@ -50,7 +63,7 @@ async function again() {
 export function reading(v, job, every) {
   if (!v) return { state: 'none' };
   const seen = job && !ended(job) && job.keys.has(keyOf(v.unit, v.point)) && job.poll ? Math.max(v.time, job.poll.time) : v.time;
-  const old = state.now - seen > Math.max(5000, 3 * (every || 1000));
+  const old = state.now - seen > (job && !ended(job) ? Math.max(5000, 3 * (every || 1000)) : 30000);
   return { state: v.error ? 'error' : old ? 'stale' : 'good', seen };
 }
 export const valueCell = (v, r) => {
@@ -102,7 +115,8 @@ function typedValues(j) {
     open: x => {
       const asked = form('read', 'address');
       Object.assign(form('write', 'address'), { values: '', type: asked.type, order: asked.order, scale: asked.scale, offset: asked.offset, length: asked.length });
-      Object.assign(view, { point: null, at: keyOf(x.unit, x.point), typed: { ...x, name: x.point, writable: x.table === 'hr' || x.table === 'coil' } });
+      go('device/points');
+      Object.assign(view, { at: keyOf(x.unit, x.point), typed: { ...x, name: x.point, writable: x.table === 'hr' || x.table === 'coil' } });
     },
     columns: [
       { key: 'p', title: 'Address', width: 'minmax(120px, 1fr)', mono: true, cell: x => safe(x.point) },
@@ -120,30 +134,24 @@ const byAddress = () => pane({ title: 'Read by address', about: 'address', lead:
 
 const Body = {
   setup() {
-    const take = p => { if (p) { view.point = p; view.at = null; view.filter = ''; state.preset.point = null; } };
-    take(state.preset.point);
-    watch(() => state.preset.point, take);
+    watch(() => state.item, p => { if (p) { view.at = null; form('write', 'point').values = ''; } });
     // The first values, without a click. On a serial line, the person starts each read: another program can use the line.
     onMounted(() => {
       const all = state.info.points;
       if (!state.info.serial && all.length && all.length <= MAX && !liveOn() && !all.some(p => values.has(keyOf(p.unit, p.name)))) again();
     });
-    const pick = p => {
-      if (view.point !== p.name) form('write', 'point').values = '';
-      view.point = p.name;
-      view.at = null;
-    };
+    const pick = p => go('device/points', p.name);
     return () => {
       void version.value;
       const all = state.info.points;
       const job = liveJob();
       const on = job && !ended(job);
-      const every = millis(view.every);
+      const every = millis(state.live);
       const of = p => values.get(keyOf(p.unit, p.name));
-      const chosen = view.point && all.find(p => p.name === view.point);
+      const chosen = state.item && all.find(p => p.name === state.item);
       const typed = !chosen && view.at ? view.typed : null;
       const reads = jobs.find(j => j.id === view.reads);
-      const close = () => { view.point = null; view.at = null; };
+      const close = () => { if (state.item) go('device/points'); view.at = null; };
       const side = chosen ? sheet({ ...chosen, named: true }, of(chosen), job, every, close) : typed ? sheet(typed, values.get(view.at), null, every, close) : null;
       if (!side) noDetail();
       if (!all.length) {

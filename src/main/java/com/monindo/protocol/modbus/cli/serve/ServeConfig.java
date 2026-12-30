@@ -236,8 +236,8 @@ public record ServeConfig(List<Entry> points, Map<Integer, Map<Integer, String>>
             Optional<References.Reference> status = m.text("status").map(t -> References.parse(t)
                     .filter(r -> r.table().bits())
                     .orElseThrow(() -> m.error("status is the address of a coil or a discrete input")));
-            Optional<BigDecimal> min = decimal(m, "min");
-            Optional<BigDecimal> max = decimal(m, "max");
+            Optional<BigDecimal> min = m.decimal("min");
+            Optional<BigDecimal> max = m.decimal("max");
             Optional<OnWrite> onWrite = m.map("on-write").map(w -> {
                 OnWrite o = new OnWrite(command(w, base), env(w), duration(w, "timeout", Duration.ofSeconds(2),
                         MIN_TIMEOUT, Duration.ofSeconds(30)));
@@ -368,15 +368,5 @@ public record ServeConfig(List<Entry> points, Map<Integer, Map<Integer, String>>
             }
         });
         return env;
-    }
-
-    private static Optional<BigDecimal> decimal(Yaml.YamlMap m, String key) {
-        return m.text(key).map(t -> {
-            try {
-                return new BigDecimal(t);
-            } catch (NumberFormatException e) {
-                throw m.error(key + ": expected a number");
-            }
-        });
     }
 }

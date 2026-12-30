@@ -25,7 +25,7 @@ final class Job {
     static final int MAX_RESULT = 16 << 20;
     private static final String DROPPED = "dropped";
     /** These events stay when older ones go: the page needs them after a reload. */
-    private static final Set<String> KEPT = Set.of("state", "question", "result", "file", "outcome", DROPPED);
+    private static final Set<String> KEPT = Set.of("state", "question", "result", "file", "outcome", "read", DROPPED);
 
     /** One event, already written as JSON. */
     record Event(long sequence, String type, String json) {
@@ -38,6 +38,9 @@ final class Job {
     private final int id;
     private final Operation operation;
     private final String device;
+    private final Desk.Place place;
+    private final int unit;
+    private final boolean onDevice;
     private final String shown;
     private final String started;
     private final AtomicLong sequence;
@@ -47,17 +50,28 @@ final class Job {
     private long dropped;
     private String state = "running";
     private boolean attention;
+    private List<Object> notBack = List.of();
 
     private final List<Runnable> stops = new ArrayList<>();
     private final AtomicBoolean stopping = new AtomicBoolean();
     private Question question;
     private Boolean answer;
 
-    Job(int id, Operation operation, String device, String shown, String started, AtomicLong sequence,
-            Runnable signal) {
+    /**
+     * Makes a job, which runs.
+     *
+     * @param device the name of the site or device, for a person
+     * @param unit the unit of its requests
+     * @param onDevice whether it uses the device or its line
+     */
+    Job(int id, Operation operation, String device, Desk.Place place, int unit, boolean onDevice, String shown,
+            String started, AtomicLong sequence, Runnable signal) {
         this.id = id;
         this.operation = operation;
         this.device = device;
+        this.place = place;
+        this.unit = unit;
+        this.onDevice = onDevice;
         this.shown = shown;
         this.started = started;
         this.sequence = sequence;
@@ -87,8 +101,28 @@ final class Job {
         return attention;
     }
 
-    synchronized void attention(boolean needed) {
-        attention = needed;
+    /** Whether the job uses the open device or its line: the site cannot change while it runs. */
+    boolean onDevice() {
+        return onDevice;
+    }
+
+    /** Whether the job waits for the answer of the person. */
+    synchronized boolean asking() {
+        return question != null;
+    }
+
+    /** Keeps the values that are not back in the device, until the person says that they read them. */
+    synchronized void notBack(List<?> values) {
+        attention = true;
+        notBack = List.copyOf(values);
+    }
+
+    /** The person read the values that are not back. */
+    void read() {
+        synchronized (this) {
+            attention = false;
+        }
+        event("read", true);
     }
 
     /** Adds an event. */
@@ -155,11 +189,14 @@ final class Job {
         m.put("view", operation.view());
         m.put("effect", operation.effect().name());
         m.put("device", device);
+        m.put("site", place.site().isEmpty() ? null : place.name());
+        m.put("unit", unit);
         m.put("line", shown);
         m.put("started", started);
         m.put("state", state);
         m.put("dropped", dropped);
         m.put("attention", attention);
+        m.put("notBack", notBack);
         return m;
     }
 

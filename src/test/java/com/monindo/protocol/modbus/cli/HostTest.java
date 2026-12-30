@@ -88,4 +88,23 @@ class HostTest {
         assertThat(org.assertj.core.api.Assertions.catchThrowable(
                 () -> Yaml.readMap("z: 1", "f").noOtherKeys())).isInstanceOf(CliException.class);
     }
+
+    /** The digits of a number such as 1e999999999 do not fit in the memory: a file cannot give it. */
+    @Test
+    void aNumberOfAFileHasBounds() {
+        Yaml.YamlMap m = Yaml.readMap("a: 1.5\nb: 1e400\nc: 1e-400\nd: x\n", "f");
+        assertThat(m.decimal("a")).contains(new java.math.BigDecimal("1.5"));
+        assertThat(m.decimal("b")).isPresent();
+        assertThat(m.decimal("c")).isPresent();
+        assertThat(m.decimal("none")).isEmpty();
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> m.decimal("d")))
+                .isInstanceOf(CliException.class).hasMessageContaining("expected a number");
+        for (String bad : new String[] {"1e401", "1e-401", "1e999999999", "-1e-999999999", "1" + "0".repeat(64)}) {
+            assertThat(org.assertj.core.api.Assertions.catchThrowable(
+                    () -> Yaml.readMap("a: " + bad, "f").decimal("a")))
+                    .as(bad).isInstanceOf(CliException.class).hasMessageContaining("f:1").hasMessageContaining("a: the ");
+        }
+        assertThat(Yaml.number("on")).isEmpty();
+        assertThat(Yaml.number("a".repeat(100))).isEmpty();
+    }
 }

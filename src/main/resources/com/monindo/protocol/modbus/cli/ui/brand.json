@@ -1,43 +1,63 @@
 {
-  "company": "Monindo",
+  "vendor": "Monindo",
   "tool": "modbus",
   "protocol": "Modbus",
   "web": "https://github.com/monindo/modbus-cli",
   "copyright": "Copyright (C) 2026 Arnaud Rolly",
   "licence": "AGPL-3.0-only",
-  "noAffiliation": "MODBUS is a registered trademark of Schneider Electric USA, Inc., used under licence by the Modbus Organization, Inc. This product is not affiliated with or endorsed by them.",
+  "notice": "MODBUS is a registered trademark of Schneider Electric USA, Inc., used under licence by the Modbus Organization, Inc. This product is not affiliated with or endorsed by them.",
   "thirdParty": [
-    {"name": "Vue 3.5.48", "licence": "MIT"},
-    {"name": "Vuetify 4.4.2", "licence": "MIT"},
-    {"name": "Material Design Icons 7.4.47, by Pictogrammers", "licence": "Apache-2.0"},
-    {"name": "picocli", "licence": "Apache-2.0"},
-    {"name": "SnakeYAML Engine", "licence": "Apache-2.0"},
-    {"name": "jSerialComm", "licence": "Apache-2.0"}
+    {
+      "name": "Vue 3.5.48",
+      "licence": "MIT"
+    },
+    {
+      "name": "Vuetify 4.4.2",
+      "licence": "MIT"
+    },
+    {
+      "name": "Material Design Icons 7.4.47, by Pictogrammers",
+      "licence": "Apache-2.0"
+    },
+    {
+      "name": "picocli",
+      "licence": "Apache-2.0"
+    },
+    {
+      "name": "SnakeYAML Engine",
+      "licence": "Apache-2.0"
+    },
+    {
+      "name": "jSerialComm",
+      "licence": "Apache-2.0"
+    }
   ],
-  "light": {
-    "background": "#F4F5F6",
-    "surface": "#FFFFFF",
-    "raised": "#ECEEF0",
-    "line": "#D5D9DD",
-    "text": "#1B1F23",
-    "quiet": "#59626B",
-    "accent": "#3D5A80",
-    "onAccent": "#FFFFFF",
-    "good": "#1E7B46",
-    "warning": "#8F5B00",
-    "bad": "#B3261E"
-  },
-  "dark": {
-    "background": "#15181C",
-    "surface": "#1C2025",
-    "raised": "#262B31",
-    "line": "#383F47",
-    "text": "#E7EAED",
-    "quiet": "#A3ACB5",
-    "accent": "#9DB4D3",
-    "onAccent": "#15181C",
-    "good": "#6CC592",
-    "warning": "#E2B04A",
-    "bad": "#F2938C"
+  "themes": {
+    "light": {
+      "background": "#F3F4F6",
+      "surface": "#FFFFFF",
+      "raised": "#EAECEF",
+      "line": "#D5D9DD",
+      "text": "#1B1F23",
+      "muted": "#59616A",
+      "accent": "#2B5C94",
+      "on-accent": "#FFFFFF",
+      "ok": "#1A7037",
+      "warning": "#8A5A00",
+      "error": "#B3261E"
+    },
+    "dark": {
+      "background": "#14171B",
+      "surface": "#1C2025",
+      "raised": "#2A3037",
+      "line": "#343A41",
+      "text": "#E6E9EC",
+      "muted": "#A0A8B0",
+      "accent": "#8DB8E8",
+      "on-accent": "#14171B",
+      "ok": "#6CC98A",
+      "warning": "#E3B341",
+      "error": "#F2938C"
+    }
   }
 }

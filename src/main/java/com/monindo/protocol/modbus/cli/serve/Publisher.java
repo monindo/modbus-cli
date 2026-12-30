@@ -46,6 +46,9 @@ import java.util.function.Consumer;
  */
 public final class Publisher implements ModbusDataModel, AutoCloseable {
 
+    /** The largest exponent of a number that a source gives, positive or negative. */
+    private static final int MAX_EXPONENT = 400;
+
     private final Path directory;
     private final Clock clock;
     private final Consumer<String> log;
@@ -315,6 +318,10 @@ public final class Publisher implements ModbusDataModel, AutoCloseable {
             return s;
         }
         if (v instanceof BigDecimal d) {
+            // The digits of a number such as 1e999999999 do not fit in the memory.
+            if (Math.abs((long) d.scale()) > MAX_EXPONENT) {
+                throw new IllegalArgumentException("the exponent of the number is out of range");
+            }
             return d.toPlainString();
         }
         if (v instanceof Number || v instanceof Boolean) {

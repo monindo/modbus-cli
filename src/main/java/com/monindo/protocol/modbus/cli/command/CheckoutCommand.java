@@ -95,6 +95,7 @@ public final class CheckoutCommand extends BaseCommand {
         });
         List<Outcome> outcomes = new ArrayList<>();
         List<String> notRestored = new ArrayList<>();
+        List<Map<String, Object>> items = new ArrayList<>();
         List<Change> sent = new ArrayList<>();
         try {
             boolean stopped = false;
@@ -125,7 +126,7 @@ public final class CheckoutCommand extends BaseCommand {
             }
         } finally {
             try {
-                restore(gate, sent, notRestored);
+                restore(gate, sent, notRestored, items);
             } finally {
                 restored.countDown();
                 remove.run();
@@ -141,6 +142,7 @@ public final class CheckoutCommand extends BaseCommand {
             doc.put("passed", passed);
             doc.put("points", outcomes.stream().map(CheckoutCommand::row).toList());
             doc.put("notRestored", notRestored);
+            doc.put("notRestoredItems", items);
             json(doc);
         } else {
             Table t = new Table("POINT", "STATUS", "EXPECTED", "ACTUAL");
@@ -185,7 +187,8 @@ public final class CheckoutCommand extends BaseCommand {
         }
     }
 
-    private void restore(SafetyGate gate, List<Change> sent, List<String> notRestored) {
+    private void restore(SafetyGate gate, List<Change> sent, List<String> notRestored,
+            List<Map<String, Object>> items) {
         List<Change> back = new ArrayList<>(sent.stream().map(c -> new Change(c.unit(), c.service(), c.point(),
                 c.table(), c.address(), c.after(), c.before(), Optional.empty(), Map.of(),
                 "write back " + c.before() + " to " + c.table().orElseThrow().label() + ":"
@@ -196,6 +199,7 @@ public final class CheckoutCommand extends BaseCommand {
                 gate.send(c, back, x -> Writes.send(context, x, false));
             } catch (ModbusException | CliException e) {
                 notRestored.add(c.summary() + " on unit " + c.unit() + ": " + Text.oneLine(e.getMessage()));
+                items.add(Changes.notRestored(c, e.getMessage()));
                 context.diagnostic("error: not done: " + notRestored.get(notRestored.size() - 1));
             }
         }

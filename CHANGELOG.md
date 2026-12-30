@@ -10,6 +10,34 @@ A version number has three parts, as the libraries. Before 1.0, a new minor or p
 line; the list says so when it does. The JSON schema of an output gets a new number when a field changes its meaning
 or goes away.
 
+## 0.2.2 - 2026-12-30
+
+- Security: one client can no longer block the metrics endpoint of `serve` with a part of a request.
+- Security: the metrics endpoint serves 8 clients at the same time, with 10 s for each. When all places are taken, a new
+  client replaces the one that waited longest.
+- Security: a number with a huge exponent from a source of `serve` is now a failure of that source. Before, it used all the
+  memory.
+- Security: on `rtu-tcp`, `ascii-tcp` and serial targets, a peer that does not stop sending can no longer hold the tool.
+- Security: in the page of `ui`, a tab that shows the old site cannot send to the new one. Each change names the site.
+- Compatibility: a number in a `serve` file, a simulation file, a checkout plan or a site has at most 64 characters. Its
+  exponent is from -400 to 400.
+- Compatibility: the table of `site list` has a new column, `DESCRIPTION`. Version 0.2.1 refuses a profile with a
+  description or unit names.
+- Page: without a target or a default site, you choose a site first. At the first start, the page can also start a
+  simulated device.
+- Page: you can change the site while the page runs. It waits for the tasks of the open device, or stops them after your
+  answer. A checkout writes its values back first.
+- Page: **Checks** and **Compare** are now views of their own, and there are new colours.
+- Page: the address in the browser holds your place. Bookmarks, reload, Back and Forward work.
+- Page: it keeps the theme, the help panel, the interval of **Live** and the last 8 sites and devices, with your last place.
+- Page: when a checkout, a write check or an undo cannot write a value back, each view shows it until you read it.
+- Page: you can download several files of one task as one archive.
+- Sites: `site add` and `site set` have `--description`. `site set --device` names a unit. `site use --none` removes the
+  default site.
+- Sites: `site list` shows the descriptions, and a profile that is not valid no longer stops it.
+- Checks: the JSON output of `checkout` has a new field, `notRestoredItems`.
+- Reports: the HTML reports have the new colours.
+
 ## 0.2.1 - 2026-12-27
 
 - Security: `sim` and `serve` on a shared RTU line no longer read the response of another slave as a request. Before, they

@@ -73,7 +73,7 @@ const checked = j => (j.result.sources.length ? rows('Sources', Object.keys(j.re
 
 function serve() {
   if (!state.info.serveFiles.length) {
-    return [running('serve').map(card), pane({ title: 'Serve values' }, [
+    return [running('serve').map(card), pane({ title: 'Serve a configuration' }, [
       empty('No configuration was named', 'A configuration can start programs of this computer. Therefore the page runs only the files that you name at the start, in a terminal:'),
       copyLine('modbus ui --serve-config serve.yaml'),
     ])];
@@ -81,7 +81,7 @@ function serve() {
   const f = form('serve');
   return [
     running('serve').map(card),
-    pane({ title: 'Serve values', about: 'listen', lead: 'Publishes values of programs, files and HTTP addresses as a Modbus device. A configuration can start programs of this computer.' }, [
+    pane({ title: 'Serve a configuration', about: 'listen', lead: 'Publishes values of programs, files and HTTP addresses as a Modbus device. A configuration can start programs of this computer.' }, [
       task('serve', { main: ['config', 'listen', 'allowWrite', 'metrics'], hide: hide(), label: 'Start', icon: 'run', primary: true, many: true, labels: { ...LABELS, reload: 'Load the file again when it changes', metrics: 'Metrics on' },
         hints: { listen: 'Empty: 127.0.0.1:1502, this computer only' }, before: reach('serve'), job: () => null }),
       h('h3', 'Check the configuration first'),
@@ -97,16 +97,16 @@ function gateway() {
   return [
     running('gateway').map(card),
     pane({ title: i.connected ? `Gateway to ${safe(i.name)}` : 'Gateway', about: 'writers', lead: i.connected ? `Lets TCP clients reach ${safe(i.name)} through this computer. Each write is refused until you name a client or a role.` : 'Lets TCP clients reach the open device through this computer.' }, [
-      i.serial ? h('p', { class: 'hint' }, 'The gateway needs the serial line for itself: stop the other jobs of the device first.') : null,
+      i.serial ? h('p', { class: 'hint' }, 'The gateway needs the serial line for itself: stop the other tasks of the device first.') : null,
       task('gateway run', { main: ['units', 'listen', 'allowFrom', 'allowWrite'], label: 'Start', icon: 'run', primary: true, many: true, labels: { ...LABELS, units: 'Units to forward', listenTls: 'Certificates' },
         hints: { units: 'Such as 1-10', listen: 'Empty: 127.0.0.1:1502, this computer only' }, before: reach('gateway run'), job: () => null }),
     ]),
   ];
 }
 
-const Body = { props: { tab: String }, setup: p => () => ({ sim, serve, gateway }[p.tab] || sim)() };
+const Body = { props: { tab: String }, setup: p => () => ({ serve, gateway }[p.tab] || sim)() };
 
 export default {
   title: 'Simulate', lead: 'Be a device, publish values, or let clients reach the open device through this computer.', body: Body,
-  tabs: () => [['sim', 'Simulator', mark('sim')], ['serve', 'Serve values', mark('serve')], ['gateway', 'Gateway', mark('gateway')]],
+  tabs: () => [['devices', 'Devices', mark('sim')], ['serve', 'Serve a configuration', mark('serve')], ['gateway', 'Gateway', mark('gateway')]],
 };

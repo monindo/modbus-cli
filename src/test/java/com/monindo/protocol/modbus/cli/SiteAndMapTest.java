@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +68,25 @@ class SiteAndMapTest {
         assertThat(ok("__complete", "other").out()).isEmpty();
         ok("site", "remove", "plant");
         assertThat(site.run("site", "show").code()).isEqualTo(2);
+    }
+
+    /** The digits of such a number do not fit in the memory: the file of the site is refused. */
+    @Test
+    void aWriteLimitOfASiteWithAHugeExponentIsAUsageError() throws IOException {
+        for (String limit : List.of("max: 1e999999999", "min: -1e-999999999", "max: " + "9".repeat(65))) {
+            site.file("config/sites/plant.yaml", """
+                    target: {tcp: "%s"}
+                    unit: 1
+                    points:
+                      - {name: setpoint, address: "hr:1"}
+                    mcp:
+                      writable:
+                        - {point: setpoint, %s}
+                    """.formatted(site.address(), limit));
+            CliRun run = site.run("site", "show", "plant");
+            assertThat(run.code()).as(limit).isEqualTo(2);
+            assertThat(run.err()).as(limit).contains("plant.yaml", "the ").doesNotContain("OutOfMemory");
+        }
     }
 
     @Test

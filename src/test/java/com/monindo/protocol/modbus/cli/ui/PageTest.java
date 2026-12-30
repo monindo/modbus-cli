@@ -235,7 +235,7 @@ class PageTest {
             }
         }
         Brand brand = Brand.get();
-        assertThat(brand.name("company")).isEqualTo("Monindo");
+        assertThat(brand.name("vendor")).isEqualTo("Monindo");
         String report = new Html("Report").paragraph("<b>x</b>").render();
         assertThat(report).contains("Monindo", "modbus", "&lt;b&gt;x", brand.colour(true, "text"), "@media print");
     }
@@ -245,12 +245,12 @@ class PageTest {
     void theColoursHaveContrastInBothThemes() {
         for (boolean dark : new boolean[] {false, true}) {
             for (String on : List.of("background", "surface", "raised")) {
-                for (String text : List.of("text", "quiet", "accent", "good", "warning", "bad")) {
+                for (String text : List.of("text", "muted", "accent", "ok", "warning", "error")) {
                     assertThat(contrast(Brand.get().colour(dark, text), Brand.get().colour(dark, on)))
                             .as(dark + " " + text + " on " + on).isGreaterThanOrEqualTo(4.5);
                 }
             }
-            assertThat(contrast(Brand.get().colour(dark, "onAccent"), Brand.get().colour(dark, "accent")))
+            assertThat(contrast(Brand.get().colour(dark, "on-accent"), Brand.get().colour(dark, "accent")))
                     .isGreaterThanOrEqualTo(4.5);
         }
     }

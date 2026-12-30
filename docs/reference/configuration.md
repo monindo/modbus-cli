@@ -2,7 +2,7 @@
 
 ## Directories
 
-| System | Configuration | State (audit trail) |
+| System | Configuration | State (audit trail, memory of the page) |
 |---|---|---|
 | Linux | `~/.config/modbus` | `~/.local/state/modbus` |
 | macOS | `~/Library/Application Support/modbus` | `~/Library/Application Support/modbus/state` |
@@ -24,8 +24,10 @@ On Linux, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` apply.
 `<configuration>/sites/<name>.yaml`. Each key is optional. An unknown key is an error.
 
 ```yaml
+description: Boiler house, second floor
 target: {tcp: "192.0.2.10:502"}   # or tls, serial, rtu-tcp, ascii-tcp, rtu-udp
 unit: 1
+devices: {1: boiler, 2: meter}
 read-only: false
 timeouts: {request: 2s, retries: 1}
 register-writes: both             # or single, multiple
@@ -42,6 +44,10 @@ mcp:
     - {point: setpoint, min: 15, max: 25}
 ```
 
+`description` is one line of at most 200 characters, without control characters. `devices` gives a name to units behind
+the address, from 0 to 255. A name follows the rules of a site name: letters, digits, `.`, `-` and `_`. The two keys
+are for people: they change no request.
+
 `register-writes` gives the functions that the device has to write holding registers. It applies to `write`, `undo`,
 `restore`, `checkout` and the `write` tool of `mcp`. `--register-writes` wins over it.
 
@@ -57,6 +63,23 @@ mcp:
 With `serial`, the target also takes `mode`, `baud`, `parity`, `data-bits`, `stop-bits` and `half-duplex`. Relative
 paths start at the directory of the profile. The points that `modbus map import` adds are in
 `sites/<name>.points.csv`.
+
+## Memory of the page
+
+`<state>/ui.json` keeps what the page of `modbus ui` needs at the next start. Only your user can read it.
+
+| Key | Content |
+|---|---|
+| `schema` | `modbus-ui-memory/1` |
+| `theme` | `dark` or `light` |
+| `help` | whether the help panel is open |
+| `live` | the interval of **Live** |
+| `lastSite` | the name of the last site |
+| `recent` | the last 8 sites and devices: the name, the address and the options of a device without a site, the time, and the last place in the page |
+
+The file names the sites that you work at. It never holds a key, a password, a certificate or a value of a device.
+`modbus` sends it to nobody. **Forget the last sites and devices**, in **Settings**, **This session**, empties the list.
+A file that is not valid counts as empty, and the page says so. You can delete the file when the page does not run.
 
 ## Point map columns
 

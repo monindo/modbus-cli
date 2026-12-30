@@ -20,10 +20,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -71,9 +73,11 @@ public final class Desk {
      * @param site the option of the site, or empty
      * @param settings the options of the settings
      * @param line the serial line, or empty
+     * @param unit the unit of the requests
+     * @param number the number of the place: it changes with the target and the settings
      */
     record Place(String name, String address, List<String> target, List<String> targetKeys, List<String> site,
-            List<String> settings, boolean readOnly, Optional<Line> line) {
+            List<String> settings, boolean readOnly, Optional<Line> line, int unit, long number) {
     }
 
     /**
@@ -87,7 +91,8 @@ public final class Desk {
 
     /** What the options of a place say, without a connection. Without a target, {@code target} is {@code null}. */
     private record Look(Optional<String> site, Target target, String lock, List<Point> points, Integer unit,
-            Map<String, Object> settings) {
+            Map<String, Object> settings, Optional<String> description, Map<Integer, String> devices,
+            Map<String, String> own) {
     }
 
     private static final List<String> SETTINGS = List.of("unit", "timeout", "retries", "register-writes");
@@ -100,6 +105,11 @@ public final class Desk {
     private Optional<String> chosen = Optional.empty();
     private Optional<Typed> typed = Optional.empty();
     private Map<String, String> settings;
+    /** Whether the target of the start is in use, when no site is chosen and no device is typed. */
+    private boolean atStart;
+    /** The settings that still have the value of the start. */
+    private Set<String> ofStart;
+    private long number = 1;
     private boolean anomalyReports;
     private boolean verbose;
     private Look look;
@@ -114,23 +124,26 @@ public final class Desk {
                 Optional.empty());
         this.start = start;
         this.settings = start.settings();
+        this.atStart = !start.target().isEmpty();
+        this.ofStart = start.settings().keySet();
         this.anomalyReports = anomalyReports;
         this.verbose = verbose;
-        this.look = look(chosen, typed, settings);
+        this.look = look(chosen, typed, atStart, settings);
         this.memory = new Memory(Dirs.of(host).state());
         remember();
     }
 
-    private List<String> target(Optional<String> site, Optional<Typed> device) {
-        return site.map(s -> List.of("--site=" + s)).or(() -> device.map(Typed::options)).orElse(start.target());
+    private List<String> target(Optional<String> site, Optional<Typed> device, boolean first) {
+        return site.map(s -> List.of("--site=" + s)).or(() -> device.map(Typed::options))
+                .orElse(first ? start.target() : List.of());
     }
 
     private static List<String> options(Map<String, String> settings) {
         return SETTINGS.stream().filter(settings::containsKey).map(k -> "--" + k + "=" + settings.get(k)).toList();
     }
 
-    private Look look(Optional<String> site, Optional<Typed> device, Map<String, String> with) {
-        List<String> line = new ArrayList<>(target(site, device));
+    private Look look(Optional<String> site, Optional<Typed> device, boolean first, Map<String, String> with) {
+        List<String> line = new ArrayList<>(target(site, device, first));
         line.addAll(options(with));
         if (start.readOnly()) {
             line.add("--read-only");
@@ -138,7 +151,7 @@ public final class Desk {
         Look found = Main.look(line, host, Desk::look);
         return found.lock() == null && device.filter(Typed::readOnly).isPresent()
                 ? new Look(found.site(), found.target(), "you chose read-only when you connected", found.points(),
-                        found.unit(), found.settings()) : found;
+                        found.unit(), found.settings(), found.description(), found.devices(), found.own()) : found;
     }
 
     private static Look look(Context context) {
@@ -150,18 +163,52 @@ public final class Desk {
         Target target = s.findTarget().orElse(null);
         return new Look(s.profile().map(SiteProfile::name), target, s.readOnlyReason().orElse(null),
                 s.profile().map(SiteProfile::points).orElse(List.of()),
-                target == null ? 1 : s.unit(java.util.OptionalInt.empty()).value(), settings);
+                target == null ? 1 : s.unit(java.util.OptionalInt.empty()).value(), settings,
+                s.profile().flatMap(SiteProfile::description),
+                s.profile().<Map<Integer, String>>map(SiteProfile::devices).orElse(Map.of()),
+                s.profile().map(Desk::own).orElse(Map.of()));
     }
 
-    /** Reads the profile again: a job can have changed it. */
+    /** The settings that a profile has, as the options write them. */
+    private static Map<String, String> own(SiteProfile p) {
+        Map<String, String> m = new HashMap<>();
+        p.unit().ifPresent(u -> m.put("unit", String.valueOf(u)));
+        p.timeout().ifPresent(t -> m.put("timeout", com.monindo.protocol.modbus.cli.config.Durations.format(t)));
+        p.retries().ifPresent(r -> m.put("retries", String.valueOf(r)));
+        p.registerWrites().ifPresent(w -> m.put("register-writes", SiteProfile.text(w)));
+        return m;
+    }
+
+    /** Reads the profile again: a job can have changed it. A profile that cannot be used closes the site. */
     synchronized void refresh() {
-        look = look(chosen, typed, settings);
+        Look found;
+        try {
+            found = look(chosen, typed, atStart, settings);
+        } catch (CliException e) {
+            if (chosen.isEmpty()) {
+                throw e;
+            }
+            use(Optional.empty(), Optional.empty(), false, Map.of(), Set.of());
+            return;
+        }
+        if (!java.util.Objects.equals(found.target(), look.target()) || !found.unit().equals(look.unit())
+                || !java.util.Objects.equals(found.lock(), look.lock())
+                || !found.settings().equals(look.settings())) {
+            number++;
+        }
+        look = found;
+    }
+
+    /** The number of the place. */
+    synchronized long number() {
+        return number;
     }
 
     synchronized Place place() {
         boolean lock = start.readOnly() || typed.filter(Typed::readOnly).isPresent();
         if (look.target() == null) {
-            return new Place("", "", List.of(), List.of(), List.of(), options(settings), lock, Optional.empty());
+            return new Place("", "", List.of(), List.of(), List.of(), options(settings), lock, Optional.empty(),
+                    look.unit(), number);
         }
         String address = look.target().describe();
         boolean serial = !(look.target() instanceof Target.Tcp);
@@ -172,14 +219,14 @@ public final class Desk {
         if (anomalyReports) {
             more.add("--anomaly-reports");
         }
-        return new Place(look.site().orElse(address), address, target(chosen, typed), keys(), look.site()
+        return new Place(look.site().orElse(address), address, target(chosen, typed, atStart), keys(), look.site()
                 .map(s -> List.of("--site=" + s)).orElse(List.of()), more, lock,
-                serial ? Optional.of(lines.computeIfAbsent(address, a -> new Line())) : Optional.empty());
+                serial ? Optional.of(lines.computeIfAbsent(address, a -> new Line())) : Optional.empty(), look.unit(), number);
     }
 
     /** The target options of the current target, for a server on its serial line. */
     private List<String> keys() {
-        if (chosen.isEmpty() && typed.isEmpty() && !start.targetKeys().isEmpty()) {
+        if (chosen.isEmpty() && typed.isEmpty() && atStart && !start.targetKeys().isEmpty()) {
             return start.targetKeys();
         }
         if (!(look.target() instanceof Target.Serial s)) {
@@ -193,8 +240,9 @@ public final class Desk {
     }
 
     /**
-     * Changes the site and the settings. The settings go back to those of the start, or of the site, when another
-     * target is chosen.
+     * Changes the site and the settings. With {@code site}, the site opens with the settings of its profile; a
+     * {@code null} site closes what is open. {@code start} goes back to the target of the start, and {@code profile}
+     * drops the settings of the start and of the session.
      *
      * @throws IllegalArgumentException for a value that is not valid
      * @throws CliException for a site or a value that the command refuses
@@ -202,33 +250,63 @@ public final class Desk {
     synchronized void change(Map<String, Object> given) {
         Optional<String> site = chosen;
         Optional<Typed> device = typed;
+        boolean first = atStart;
         Map<String, String> next = new HashMap<>(settings);
-        if (given.containsKey("site")) {
+        Set<String> kept = new HashSet<>(ofStart);
+        Map<String, String> own = look.own();
+        Map<String, Object> now = new HashMap<>(look.settings());
+        now.put("unit", look.unit());
+        if (Boolean.TRUE.equals(given.get("start")) && !start.target().isEmpty()) {
+            site = Optional.empty();
+            device = Optional.empty();
+            first = true;
+            next = new HashMap<>(start.settings());
+            kept = new HashSet<>(next.keySet());
+        } else if (given.containsKey("site")) {
             site = Optional.ofNullable(given.get("site")).map(String::valueOf);
-            if (!site.equals(chosen) || device.isPresent()) {
-                device = Optional.empty();
-                next = new HashMap<>(site.isEmpty() ? start.settings() : Map.of());
-            }
+            device = Optional.empty();
+            first = false;
+            next = new HashMap<>();
+            kept.clear();
+            // Reads the new site first: its settings are the base of the others.
+            Look found = look(site, device, first, next);
+            own = found.own();
+            now = new HashMap<>(found.settings());
+            now.put("unit", found.unit());
+        } else if (Boolean.TRUE.equals(given.get("profile"))) {
+            next.clear();
+            kept.clear();
         }
         for (String key : SETTINGS) {
             String name = key.equals("register-writes") ? "registerWrites" : key;
-            if (given.get(name) != null) {
-                next.put(key, String.valueOf(given.get(name)));
+            String value = given.get(name) == null ? null : String.valueOf(given.get(name)).strip();
+            if (value == null || value.equals(String.valueOf(now.get(name)))) {
+                continue;
+            }
+            kept.remove(key);
+            if (value.equals(own.get(key))) {
+                next.remove(key);
+            } else {
+                next.put(key, value);
             }
         }
-        use(site, device, next);
+        use(site, device, first, next, kept);
         anomalyReports = given.get("anomalyReports") instanceof Boolean b ? b : anomalyReports;
         verbose = given.get("verbose") instanceof Boolean b ? b : verbose;
     }
 
     /** Takes a device when its options are valid, and closes the shared clients of the last one. */
-    private void use(Optional<String> site, Optional<Typed> device, Map<String, String> with) {
-        Look found = look(site, device, with);
-        boolean other = !site.equals(chosen) || !device.equals(typed);
+    private void use(Optional<String> site, Optional<Typed> device, boolean first, Map<String, String> with,
+            Set<String> kept) {
+        Look found = look(site, device, first, with);
+        boolean other = !site.equals(chosen) || !device.equals(typed) || first != atStart;
         chosen = site;
         typed = device;
-        settings = with;
+        atStart = first;
+        settings = Map.copyOf(with);
+        ofStart = Set.copyOf(kept);
         look = found;
+        number++;
         lines.values().forEach(Line::close);
         if (other) {
             remember();
@@ -279,29 +357,31 @@ public final class Desk {
             throw new IllegalArgumentException("give the address of the device");
         }
         Typed device = new Typed(Map.copyOf(given), List.copyOf(target), Boolean.TRUE.equals(given.get("readOnly")));
-        if (look(Optional.empty(), Optional.of(device), next).target() == null) {
+        if (look(Optional.empty(), Optional.of(device), false, next).target() == null) {
             throw new IllegalArgumentException("give the address of the device");
         }
-        use(Optional.empty(), Optional.of(device), next);
+        use(Optional.empty(), Optional.of(device), false, next, Set.of());
     }
 
-    /** Puts the device first in the list for the next start. A page without that list works too. */
-    private void remember() {
-        if (look.target() == null) {
-            return;
-        }
+    /** What the memory keeps of the open site or device; empty for a target of the start without a site. */
+    private Optional<Map<String, Object>> entry() {
         Map<String, Object> m = new LinkedHashMap<>();
         if (look.site().isPresent()) {
             m.put("name", look.site().get());
             m.put("site", look.site().get());
-        } else if (typed.isPresent()) {
+        } else if (look.target() != null && typed.isPresent()) {
             m.put("name", look.target().describe());
             m.put("arguments", typed.get().arguments());
-        } else {
-            return;
         }
+        return m.isEmpty() ? Optional.empty() : Optional.of(m);
+    }
+
+    /** Puts the site or the device first in the list for the next start. A page without that list works too. */
+    private void remember() {
         try {
-            memory.add(m);
+            if (entry().isPresent()) {
+                memory.add(entry().get(), host.clock().instant());
+            }
         } catch (IOException e) {
             // The list is a help only.
         }
@@ -312,13 +392,62 @@ public final class Desk {
         return memory.theme();
     }
 
-    synchronized void theme(String theme) throws IOException {
-        memory.theme(theme);
+    /**
+     * Keeps what the page gives: {@code theme}, {@code help}, {@code live}, {@code place}.
+     *
+     * @throws IllegalArgumentException for a value that is not valid
+     */
+    synchronized void keep(Map<String, Object> given) throws IOException {
+        if (given.get("theme") != null) {
+            memory.theme(String.valueOf(given.get("theme")));
+        }
+        if (given.get("help") instanceof Boolean b) {
+            memory.help(b);
+        }
+        if (given.get("live") != null) {
+            memory.live(String.valueOf(given.get("live")));
+        }
+        if (given.get("place") != null && entry().isPresent()) {
+            memory.place(entry().get(), String.valueOf(given.get("place")));
+        }
     }
 
-    /** Forgets the last devices. */
+    /** Forgets the last sites and devices. */
     synchronized void forget() throws IOException {
         memory.forget();
+    }
+
+    /** The saved sites for the chooser: the last ones first, then the others by name. */
+    synchronized Map<String, Object> choices() {
+        Profiles profiles = new Profiles(Dirs.of(host));
+        Map<String, Object> opened = new LinkedHashMap<>();
+        memory.recent().stream().filter(r -> r.get("site") != null)
+                .forEach(r -> opened.put(String.valueOf(r.get("site")), r.get("opened")));
+        List<String> names = new ArrayList<>(sites());
+        names.sort(java.util.Comparator.comparingInt((String n) -> {
+            int at = List.copyOf(opened.keySet()).indexOf(n);
+            return at < 0 ? Integer.MAX_VALUE : at;
+        }).thenComparing(n -> n));
+        String usual;
+        try {
+            usual = profiles.defaultSite().orElse(null);
+        } catch (CliException e) {
+            usual = null;
+        }
+        String standard = usual;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("default", standard);
+        m.put("sites", names.stream().map(n -> {
+            Profiles.Head head = profiles.head(n);
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("name", n);
+            s.put("description", head.description().orElse(null));
+            s.put("problem", head.problem().orElse(null));
+            s.put("default", n.equals(standard));
+            s.put("opened", opened.get(n));
+            return s;
+        }).toList());
+        return m;
     }
 
     /** Why changes are refused, or empty. */
@@ -329,12 +458,34 @@ public final class Desk {
     /** What the page shows of the target, the settings and the files that it can name. */
     synchronized Map<String, Object> info() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("site", chosen.orElse(null));
+        m.put("site", look.site().orElse(null));
         m.put("profile", look.site().orElse(null));
         String address = look.target() == null ? "" : look.target().describe();
         List<String> sites = sites();
         m.put("connected", look.target() != null);
         m.put("start", !start.target().isEmpty());
+        m.put("atStart", atStart);
+        m.put("place", number);
+        m.put("description", look.description().orElse(null));
+        Map<String, Object> names = new LinkedHashMap<>();
+        look.devices().forEach((u, n) -> names.put(String.valueOf(u), n));
+        m.put("devices", names);
+        Map<String, Object> from = new LinkedHashMap<>();
+        for (String key : SETTINGS) {
+            from.put(key.equals("register-writes") ? "registerWrites" : key, ofStart.contains(key) ? "start"
+                    : settings.containsKey(key) ? "session" : look.own().containsKey(key) ? "profile" : "default");
+        }
+        m.put("origins", from);
+        m.put("own", look.own());
+        m.put("profileFile", look.site().map(n -> new Profiles(Dirs.of(host)).file(n).toString()).orElse(null));
+        Map<String, Object> kept = new LinkedHashMap<>();
+        kept.put("file", memory.file().toString());
+        kept.put("problem", memory.problem().orElse(null));
+        kept.put("help", memory.help());
+        kept.put("live", memory.live().orElse(null));
+        kept.put("lastSite", memory.lastSite().filter(sites()::contains).orElse(null));
+        kept.put("place", entry().flatMap(memory::place).orElse(null));
+        m.put("memory", kept);
         m.put("problem", start.problem().orElse(null));
         m.put("typed", typed.map(Typed::arguments).orElse(null));
         m.put("recent", memory.recent().stream().filter(r -> r.get("site") == null || sites.contains(r.get("site")))

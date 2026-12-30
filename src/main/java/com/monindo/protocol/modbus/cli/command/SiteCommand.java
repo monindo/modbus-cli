@@ -16,6 +16,7 @@ import com.monindo.protocol.modbus.cli.config.Targets;
 import com.monindo.protocol.modbus.cli.json.Json;
 import com.monindo.protocol.modbus.cli.output.OutputFormat;
 import com.monindo.protocol.modbus.cli.output.Table;
+import com.monindo.protocol.modbus.cli.output.Text;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -92,10 +96,22 @@ public final class SiteCommand extends BaseCommand {
             doc.put("schema", SCHEMA);
             doc.put("action", action);
             doc.put("site", name);
-            doc.put("file", file.toString());
+            doc.put("file", file == null ? null : file.toString());
             context.println(Json.write(doc, true));
         } else {
             context.println(message);
+        }
+    }
+
+    /** A JSON string is a YAML string. */
+    private static String quote(String value) {
+        return Json.write(value, false);
+    }
+
+    private static void checkDescription(String text) {
+        String problem = SiteProfile.descriptionProblem(text);
+        if (problem != null) {
+            throw new CliException(ExitCode.USAGE, "--" + problem);
         }
     }
 
@@ -111,6 +127,10 @@ public final class SiteCommand extends BaseCommand {
 
         @Option(names = "--force", description = "Write over the profile when it exists and is not read-only.")
         private boolean force;
+
+        @Option(names = "--description", paramLabel = "TEXT", description = "One line on the site, at most 200 "
+                + "characters.")
+        private String description;
 
         /**
          * Makes the command.
@@ -138,6 +158,9 @@ public final class SiteCommand extends BaseCommand {
                             + "write over it");
                 }
             }
+            if (description != null) {
+                checkDescription(description);
+            }
             String text = text(context.options());
             SiteProfile.parse(name, text, file.toString());
             SecureFiles.write(file, text);
@@ -149,6 +172,9 @@ public final class SiteCommand extends BaseCommand {
         private String text(RootCommand o) {
             Map<String, String> keys = o.targetKeys();
             StringBuilder y = new StringBuilder();
+            if (description != null) {
+                y.append("description: ").append(quote(description)).append('\n');
+            }
             if (!keys.isEmpty()) {
                 Targets.of(keys, "--");
                 y.append("target:\n");
@@ -186,20 +212,24 @@ public final class SiteCommand extends BaseCommand {
             return quote(path.toAbsolutePath().toString());
         }
 
-        /** A JSON string is a YAML string. */
-        private static String quote(String value) {
-            return Json.write(value, false);
-        }
     }
 
     /** {@code modbus site set}. */
     @Command(name = "set", description = "Change the settings of a site profile from the global options given with it: "
-            + "--unit, --timeout, --retries and --register-writes. The rest of the file stays, with its comments. A "
-            + "read-only profile is not changed.")
+            + "--unit, --timeout, --retries and --register-writes, or its description and the names of its units. The "
+            + "rest of the file stays, with its comments. A read-only profile is not changed.")
     public static final class Change extends BaseCommand {
 
         @Parameters(index = "0", paramLabel = "NAME", description = "The name of the site.")
         private String name;
+
+        @Option(names = "--description", paramLabel = "TEXT", description = "One line on the site, at most 200 "
+                + "characters. An empty text removes it.")
+        private String description;
+
+        @Option(names = "--device", paramLabel = "UNIT=NAME", description = "The name of a unit behind the address of "
+                + "the site, such as 2=meter. An empty name removes it. Can be repeated.")
+        private List<String> devices = new ArrayList<>();
 
         /**
          * Makes the command.
@@ -228,21 +258,33 @@ public final class SiteCommand extends BaseCommand {
                 throw new CliException(ExitCode.USAGE, "site set changes --unit, --timeout, --retries and "
                         + "--register-writes only: use 'modbus site add --force' for another target");
             }
-            if (o.unit() == null && o.timeout() == null && o.retries() == null && o.registerWrites() == null) {
-                throw new CliException(ExitCode.USAGE, "site set needs --unit, --timeout, --retries or "
-                        + "--register-writes");
+            if (o.unit() == null && o.timeout() == null && o.retries() == null && o.registerWrites() == null
+                    && description == null && devices.isEmpty()) {
+                throw new CliException(ExitCode.USAGE, "site set needs --unit, --timeout, --retries, "
+                        + "--register-writes, --description or --device");
             }
             Profiles profiles = profiles(context);
             Path file = profiles.file(name);
-            SiteProfile old = profiles.load(name);
+            profiles.load(name);
             refuseReadOnly(profiles, name, "a change");
+            String before = SecureFiles.read(file, Limits.MAX_CONFIG_BYTES);
+            // The profile of the file alone: the imported point map is in another file.
+            SiteProfile old = SiteProfile.parse(name, before, file.toString());
+            Optional<String> about = old.description();
+            if (description != null) {
+                if (!description.isEmpty()) {
+                    checkDescription(description);
+                }
+                about = Optional.of(description).filter(d -> !d.isEmpty());
+            }
+            SortedMap<Integer, String> units = named(old.devices());
             SiteProfile wanted = new SiteProfile(name, old.target(),
                     o.unit() == null ? old.unit() : OptionalInt.of(o.unit()), old.tls(), false,
                     o.timeout() == null ? old.timeout() : Optional.of(context.session().timeout()),
                     o.retries() == null ? old.retries() : OptionalInt.of(context.session().retries()),
                     o.registerWrites() == null ? old.registerWrites() : Optional.of(context.session()
-                            .registerWrites()), old.points(), old.agentWrites(), old.file());
-            String text = SecureFiles.read(file, Limits.MAX_CONFIG_BYTES);
+                            .registerWrites()), old.points(), old.agentWrites(), old.file(), about, units);
+            String text = before;
             if (o.unit() != null) {
                 text = ProfileText.with(text, "unit", String.valueOf(o.unit()));
             }
@@ -256,13 +298,48 @@ public final class SiteCommand extends BaseCommand {
                 text = ProfileText.with(text, "register-writes", SiteProfile.text(wanted.registerWrites()
                         .orElseThrow()));
             }
+            if (description != null) {
+                text = about.isEmpty() ? ProfileText.without(text, "description")
+                        : ProfileText.with(text, "description", quote(about.get()));
+            }
+            if (!devices.isEmpty()) {
+                text = units.isEmpty() ? ProfileText.without(text, "devices")
+                        : ProfileText.with(text, "devices", units.entrySet().stream()
+                                .map(d -> quote(String.valueOf(d.getKey())) + ": " + quote(d.getValue()))
+                                .collect(Collectors.joining(", ", "{", "}")));
+            }
             if (!ProfileText.same(wanted, name, text)) {
                 throw new CliException(ExitCode.USAGE, "the form of " + file + " is not one that this command can "
                         + "change: edit the file. Nothing was changed");
             }
+            if (!SecureFiles.read(file, Limits.MAX_CONFIG_BYTES).equals(before)) {
+                throw new CliException(ExitCode.USAGE, "another program changed " + file + " now: run the command "
+                        + "again. Nothing was changed");
+            }
             SecureFiles.write(file, text);
             done(context, format, "set", name, file, "site '" + name + "' changed in " + file);
             return ExitCode.SUCCESS.code();
+        }
+
+        /** The names of the units after the options {@code --device}. */
+        private SortedMap<Integer, String> named(SortedMap<Integer, String> old) {
+            SortedMap<Integer, String> all = new TreeMap<>(old);
+            for (String d : devices) {
+                int at = d.indexOf('=');
+                try {
+                    if (at < 0) {
+                        throw new IllegalArgumentException("UNIT=NAME");
+                    }
+                    if (at == d.length() - 1 && d.substring(0, at).matches("[0-9]{1,3}")) {
+                        all.remove(Integer.valueOf(d.substring(0, at)));
+                    } else {
+                        SiteProfile.device(all, d.substring(0, at), d.substring(at + 1));
+                    }
+                } catch (IllegalArgumentException e) {
+                    throw new CliException(ExitCode.USAGE, "--device: " + e.getMessage());
+                }
+            }
+            return all;
         }
     }
 
@@ -302,6 +379,15 @@ public final class SiteCommand extends BaseCommand {
                     m.put("name", n);
                     m.put("default", chosen.filter(n::equals).isPresent());
                     m.put("file", profiles.file(n).toString());
+                    // One profile that is not valid does not hide the others.
+                    try {
+                        SiteProfile p = profiles.load(n);
+                        m.put("description", p.description().orElse(null));
+                        m.put("target", p.target().map(Target::describe).orElse(null));
+                        m.put("readOnly", p.readOnly());
+                    } catch (CliException e) {
+                        m.put("problem", Text.oneLine(e.getMessage()));
+                    }
                     sites.add(m);
                 }
                 Map<String, Object> doc = new LinkedHashMap<>();
@@ -310,9 +396,10 @@ public final class SiteCommand extends BaseCommand {
                 doc.put("sites", sites);
                 context.println(Json.write(doc, true));
             } else {
-                Table t = new Table("SITE", "DEFAULT", "FILE");
+                Table t = new Table("SITE", "DEFAULT", "DESCRIPTION", "FILE");
                 for (String n : names) {
-                    t.row(n, chosen.filter(n::equals).isPresent() ? "yes" : "", profiles.file(n));
+                    t.row(n, chosen.filter(n::equals).isPresent() ? "yes" : "", description(profiles, n),
+                            profiles.file(n));
                 }
                 context.print(t.render());
                 if (names.isEmpty()) {
@@ -320,6 +407,14 @@ public final class SiteCommand extends BaseCommand {
                 }
             }
             return ExitCode.SUCCESS.code();
+        }
+
+        private static String description(Profiles profiles, String name) {
+            try {
+                return profiles.load(name).description().orElse("");
+            } catch (CliException e) {
+                return "not valid: 'modbus site show " + name + "' says why";
+            }
         }
     }
 
@@ -362,9 +457,13 @@ public final class SiteCommand extends BaseCommand {
             doc.put("name", n);
             doc.put("file", profiles.file(n).toString());
             doc.put("default", profiles.defaultSite().filter(n::equals).isPresent());
+            doc.put("description", p.description().orElse(null));
             doc.put("readOnly", p.readOnly());
             doc.put("target", p.target().map(Target::describe).orElse(null));
             doc.put("unit", p.unit().isPresent() ? p.unit().getAsInt() : null);
+            Map<String, Object> names = new LinkedHashMap<>();
+            p.devices().forEach((u, d) -> names.put(String.valueOf(u), d));
+            doc.put("devices", names.isEmpty() ? null : names);
             doc.put("tls", p.tls().map(t -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("certificate", t.certificate().toString());
@@ -405,11 +504,14 @@ public final class SiteCommand extends BaseCommand {
 
     /** {@code modbus site use}. */
     @Command(name = "use", description = "Make a site the default: the commands use it when --site and MODBUS_SITE "
-            + "are not given.")
+            + "are not given. --none removes the default.")
     public static final class Use extends BaseCommand {
 
-        @Parameters(index = "0", paramLabel = "NAME", description = "The name of the site.")
+        @Parameters(index = "0", arity = "0..1", paramLabel = "NAME", description = "The name of the site.")
         private String name;
+
+        @Option(names = "--none", description = "Use no site by default.")
+        private boolean none;
 
         /**
          * Makes the command.
@@ -434,6 +536,14 @@ public final class SiteCommand extends BaseCommand {
         public Integer call() throws IOException {
             OutputFormat format = context.format("site use", OUTPUTS);
             Profiles profiles = profiles(context);
+            if (none == (name != null)) {
+                throw new CliException(ExitCode.USAGE, "site use needs the name of a site, or --none");
+            }
+            if (none) {
+                profiles.setDefault(Optional.empty());
+                done(context, format, "use", null, null, "there is no default site now");
+                return ExitCode.SUCCESS.code();
+            }
             profiles.load(name);
             profiles.setDefault(Optional.of(name));
             done(context, format, "use", name, profiles.file(name), "site '" + name + "' is the default");

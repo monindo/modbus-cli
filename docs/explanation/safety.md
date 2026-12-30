@@ -45,7 +45,10 @@ An agent changes nothing, unless `modbus mcp --allow-write` serves it. Then the 
 profile limits it.
 
 The page of `modbus ui` listens on this computer only and needs the key of its session. It can connect to each address
-that you type, as the command can, and to none by itself. It shows each change with the
+that you type, as the command can, and to none before you choose: a computer that you take from one customer to the next
+sends nothing to the wrong site. A change of the site waits for the tasks of the open device, and a tab that shows the
+old site cannot send to the new one. Each change names the site. A read-only lock stays: the page cannot remove it. The
+page shows each change with the
 values before and after, and sends it only after your answer. Then it reads the device again: if the plan is not the
 same, it sends nothing. A change with a large effect also needs the name of the site. The page runs only the `serve`
 configurations that `--serve-config` names, and it never shows a private key. Every program that runs with your rights

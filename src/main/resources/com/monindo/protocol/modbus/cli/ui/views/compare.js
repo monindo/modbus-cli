@@ -1,7 +1,7 @@
-// Snapshots of the raw items: take, compare, write back.
+// Snapshots of the raw items: take, compare, write back. And the comparison of two point maps.
 import { ended, jobs, state } from '../core.js';
 import { address, moment, reference, show, safe, size } from '../format.js';
-import { begin, button, choose, detail, empty, Grid, icon, known, lockLine, locked, noDetail, outcome, pane, split, stateOf, task } from '../parts.js';
+import { begin, button, choose, detail, empty, Grid, icon, known, lockLine, locked, noDetail, outcome, pane, rows, split, stateOf, task } from '../parts.js';
 
 const { h, reactive, watch } = Vue;
 const V = Vuetify.components;
@@ -80,4 +80,17 @@ function draw() {
   }
 }
 
-export default { title: 'Compare', body: Body };
+function mapDifferences(j) {
+  const r = j.result;
+  const name = p => safe(typeof p === 'object' ? p.name ?? JSON.stringify(p) : p);
+  if (!r.added.length && !r.removed.length && !r.changed.length) return null;
+  return rows('Differences', ['Change', 'Point', 'Detail'], [...r.added.map(p => ['Added', name(p), '']), ...r.removed.map(p => ['Removed', name(p), '']), ...r.changed.map(p => ['Changed', name(p), typeof p === 'object' ? safe(JSON.stringify(p)) : ''])]);
+}
+
+const mapsTab = () => pane({ title: 'Compare two maps', lead: 'What was added, removed and changed between two CSV files. It sends nothing to a device.' }, [
+  task('map diff', { main: ['old', 'new'], label: 'Compare', labels: { old: 'Old map', new: 'New map' }, result: mapDifferences,
+    summary: j => { const n = j.result.added.length + j.result.removed.length + j.result.changed.length; return n ? ['warning', `${j.result.added.length} added, ${j.result.removed.length} removed, ${j.result.changed.length} changed.`] : 'The maps are the same.'; } }),
+]);
+const Page = { props: { tab: String }, setup: p => () => (p.tab === 'maps' ? mapsTab() : h(Body)) };
+
+export default { title: 'Compare', lead: 'What changed: in a device, or between two point maps.', body: Page, tabs: [['snapshots', 'Snapshots'], ['maps', 'Point maps']] };
